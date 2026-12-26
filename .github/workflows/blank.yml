@@ -1,36 +1,78 @@
-# This is a basic workflow to help you get started with Actions
+name: Extract ZIP and Build Android APK
 
-name: CI
-
-# Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: read
+
 jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
+  build-apk:
     runs-on: ubuntu-latest
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
-
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
+      - name: Extract project ZIP
+        shell: bash
         run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+          set -euo pipefail
+          ZIP_FILE="Win11Launcher_Starter.zip"
+          test -f "$ZIP_FILE" || { echo "::error::Missing $ZIP_FILE"; ls -la; exit 1; }
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+          echo "Extracted archive contents:"
+          find extracted -maxdepth 4 -type f | sort | head -200
+          ROOT="$(find "$GITHUB_WORKSPACE/extracted" -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -printf '%h\\n' | head -1)"
+          if [ -z "$ROOT" ]; then
+            ROOT="$(find "$GITHUB_WORKSPACE/extracted" -type f \\( -name build.gradle -o -name build.gradle.kts \\) -printf '%h\\n' | head -1)"
+          fi
+          if [ -z "$ROOT" ]; then
+            echo "::error::The ZIP does not contain a Gradle Android project (settings.gradle/build.gradle not found)."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          echo "Android project found at: $ROOT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/apk-output"
+          find . -type f -path '*/build/outputs/apk/*/*.apk' -exec cp {} "$GITHUB_WORKSPACE/apk-output/" \\;
+          if [ -z "$(find "$GITHUB_WORKSPACE/apk-output" -maxdepth 1 -name '*.apk' -print -quit)" ]; then
+            echo "::error::Gradle finished but no APK was produced."
+            exit 1
+          fi
+          ls -lh "$GITHUB_WORKSPACE/apk-output"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-Debug-APK
+          path: apk-output/*.apk
+          if-no-files-found: error
+          retention-days: 14
