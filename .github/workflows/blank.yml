@@ -117,6 +117,7 @@ jobs:
               implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
               implementation 'androidx.transition:transition-ktx:1.5.1'
               implementation 'com.google.android.material:material:1.12.0'
+              implementation 'androidx.webkit:webkit:1.12.1'
           }
           EOF
           echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
