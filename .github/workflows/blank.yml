@@ -23,7 +23,34 @@ jobs:
           PROJECT="$GITHUB_WORKSPACE/extracted/Win11Launcher"
           test -d "$PROJECT/app/src/main" || { echo "::error::Android app source folder is missing"; find extracted -type f | sort; exit 1; }
           if [ -d "$GITHUB_WORKSPACE/overrides" ]; then
+            BASE_COLORS="$PROJECT/app/src/main/res/values/colors.xml"
+            if [ -f "$BASE_COLORS" ]; then
+              cp "$BASE_COLORS" "$RUNNER_TEMP/base-colors.xml"
+            fi
             cp -a "$GITHUB_WORKSPACE/overrides/." "$PROJECT/"
+            if [ -f "$RUNNER_TEMP/base-colors.xml" ] && [ -f "$BASE_COLORS" ]; then
+              python3 - "$RUNNER_TEMP/base-colors.xml" "$BASE_COLORS" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          base_path, override_path = sys.argv[1], sys.argv[2]
+          base = ET.parse(base_path).getroot()
+          override = ET.parse(override_path).getroot()
+          merged = {}
+          for item in list(base):
+              key = (item.tag, item.attrib.get("name"))
+              if key[1]:
+                  merged[key] = item
+          for item in list(override):
+              key = (item.tag, item.attrib.get("name"))
+              if key[1]:
+                  merged[key] = item
+          root = ET.Element("resources")
+          for item in merged.values():
+              root.append(item)
+          ET.indent(root, space="    ")
+          ET.ElementTree(root).write(override_path, encoding="utf-8", xml_declaration=True)
+          PY
+            fi
             echo "Applied repository overrides:"
             find "$GITHUB_WORKSPACE/overrides" -type f | sort
           fi
