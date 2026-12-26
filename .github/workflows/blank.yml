@@ -15,33 +15,77 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract and locate Android project
+      - name: Extract ZIP and prepare Gradle project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="Win11Launcher_Starter.zip"
-          test -f "$ZIP_FILE" || { echo "::error::Missing $ZIP_FILE"; exit 1; }
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-          echo "Files found inside ZIP:"
-          find extracted -type f | sort
-          ROOT=""
-          while IFS= read -r file; do
-            case "$file" in
-              */settings.gradle|*/settings.gradle.kts|*/build.gradle|*/build.gradle.kts)
-                ROOT="$(dirname "$file")"
-                break
-                ;;
-            esac
-          done < <(find "$GITHUB_WORKSPACE/extracted" -type f)
-          if [ -z "$ROOT" ]; then
-            echo "README contents, if present:"
-            find extracted -name README.md -type f -exec cat {} \;
-            echo "::error::ZIP extraction succeeded, but the archive contains no Gradle build files. An Android project source ZIP is required before an APK can be built."
-            exit 1
-          fi
-          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
-          echo "Project directory: $ROOT"
+          unzip -q Win11Launcher_Starter.zip -d extracted
+          PROJECT="$GITHUB_WORKSPACE/extracted/Win11Launcher"
+          test -d "$PROJECT/app/src/main" || { echo "::error::Android app source folder is missing"; find extracted -type f | sort; exit 1; }
+          echo "Project files:"
+          find "$PROJECT" -type f | sort
+          echo "MainActivity imports:"
+          sed -n '1,100p' "$PROJECT/app/src/main/java/com/example/win11launcher/MainActivity.kt"
+          cat > "$PROJECT/settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "Win11Launcher"
+          include(":app")
+          EOF
+          cat > "$PROJECT/build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+          }
+          EOF
+          cat > "$PROJECT/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+          cat > "$PROJECT/app/build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.example.win11launcher'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.example.win11launcher'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.15.0'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.activity:activity-ktx:1.10.0'
+              implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
+              implementation 'androidx.transition:transition-ktx:1.5.1'
+              implementation 'com.google.android.material:material:1.12.0'
+          }
+          EOF
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -55,28 +99,23 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
       - name: Build debug APK
         shell: bash
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
-          fi
+          gradle --no-daemon assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/apk-output"
-          find . -type f -path '*/build/outputs/apk/*/*.apk' -exec cp {} "$GITHUB_WORKSPACE/apk-output/" \;
+          find app/build/outputs/apk -type f -name '*.apk' -exec cp {} "$GITHUB_WORKSPACE/apk-output/" \;
           test -n "$(find "$GITHUB_WORKSPACE/apk-output" -maxdepth 1 -name '*.apk' -print -quit)" || { echo "::error::No APK was produced."; exit 1; }
           ls -lh "$GITHUB_WORKSPACE/apk-output"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Android-Debug-APK
+          name: Win11Launcher-APK
           path: apk-output/*.apk
           if-no-files-found: error
           retention-days: 14
