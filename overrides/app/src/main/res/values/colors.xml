@@ -12,4 +12,8 @@
     <color name="win11_accent_light">#0078D4</color>
     <color name="win11_text_primary">#202020</color>
     <color name="win11_text_secondary">#606060</color>
+    <color name="win11_stroke">#26000000</color>
+    <color name="win11_wallpaper_bottom">#0067B8</color>
+    <color name="win11_wallpaper_top">#005A9E</color>
+    <color name="win11_surface_dark">#F3F3F3</color>
 </resources>
