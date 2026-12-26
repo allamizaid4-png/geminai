@@ -22,6 +22,11 @@ jobs:
           unzip -q Win11Launcher_Starter.zip -d extracted
           PROJECT="$GITHUB_WORKSPACE/extracted/Win11Launcher"
           test -d "$PROJECT/app/src/main" || { echo "::error::Android app source folder is missing"; find extracted -type f | sort; exit 1; }
+          if [ -d "$GITHUB_WORKSPACE/overrides" ]; then
+            cp -a "$GITHUB_WORKSPACE/overrides/." "$PROJECT/"
+            echo "Applied repository overrides:"
+            find "$GITHUB_WORKSPACE/overrides" -type f | sort
+          fi
           echo "Project files:"
           find "$PROJECT" -type f | sort
           echo "MainActivity imports:"
