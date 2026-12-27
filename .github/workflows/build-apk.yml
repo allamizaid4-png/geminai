@@ -1,0 +1,90 @@
+name: Build Windows 11 APK
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-apk.yml"
+      - "win11React_build.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check ZIP and extract web build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f win11React_build.zip
+          mkdir -p extracted www
+          unzip -q win11React_build.zip -d extracted
+          INDEX_FILE="$(find extracted -type f -name index.html -print -quit)"
+          if [ -z "$INDEX_FILE" ]; then
+            echo "ERROR: index.html was not found in the ZIP archive."
+            echo "Archive contents:"
+            unzip -l win11React_build.zip | head -80
+            exit 1
+          fi
+          WEB_ROOT="$(dirname "$INDEX_FILE")"
+          cp -a "$WEB_ROOT"/. www/
+          test -f www/index.html
+          echo "Web files copied from: $WEB_ROOT"
+          find www -maxdepth 2 -type f | head -40
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Create Android WebView wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > package.json <<'EOF'
+          {
+            "name": "windows11-web-wrapper",
+            "version": "1.0.0",
+            "private": true,
+            "description": "Windows 11 web interface Android wrapper",
+            "scripts": {
+              "build": "echo Static web build already extracted"
+            }
+          }
+          EOF
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.allami.windows11",
+            "appName": "Windows 11",
+            "webDir": "www",
+            "bundledWebRuntime": false
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-11-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
