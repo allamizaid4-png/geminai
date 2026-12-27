@@ -35,7 +35,10 @@ jobs:
           cp -a "$WEB_ROOT"/. www/
           test -f www/index.html
           echo "Web files copied from: $WEB_ROOT"
-          find www -maxdepth 2 -type f | head -40
+          echo "=== EXTRACTED WEB FILE INVENTORY ==="
+          find www -type f -printf "%P %s bytes\\n" | sort | head -300
+          echo "=== TOP-LEVEL FILES ==="
+          ls -la www
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
