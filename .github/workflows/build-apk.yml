@@ -76,6 +76,205 @@ jobs:
           }
           EOF
           npx cap add android
+
+          JAVA_DIR="android/app/src/main/java/com/allami/windows11"
+          mkdir -p "$JAVA_DIR"
+
+          cat > "$JAVA_DIR/MainActivity.java" <<'JAVA'
+          package com.allami.windows11;
+
+          import android.Manifest;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.Settings;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  enableImmersiveFullscreen();
+                  setupBridgeAndSettings();
+                  requestStoragePermission();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      enableImmersiveFullscreen();
+                  }
+              }
+
+              private void enableImmersiveFullscreen() {
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat controller =
+                          new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+                  controller.setSystemBarsBehavior(
+                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                  );
+                  controller.hide(WindowInsetsCompat.Type.systemBars());
+              }
+
+              private void setupBridgeAndSettings() {
+                  if (getBridge() == null) return;
+                  WebView webView = getBridge().getWebView();
+                  if (webView == null) return;
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+
+                  // ربط جسر الصلاحيات (متاح بـ JavaScript باسم window.Android)
+                  webView.addJavascriptInterface(new AndroidBridge(this), "Android");
+              }
+
+              private void requestStoragePermission() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                      if (!Environment.isExternalStorageManager()) {
+                          Intent intent = new Intent(
+                                  Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                  Uri.parse("package:" + getPackageName())
+                          );
+                          startActivity(intent);
+                      }
+                  } else {
+                      ActivityCompat.requestPermissions(
+                              this,
+                              new String[]{
+                                      Manifest.permission.READ_EXTERNAL_STORAGE,
+                                      Manifest.permission.WRITE_EXTERNAL_STORAGE
+                              },
+                              100
+                      );
+                  }
+              }
+          }
+          JAVA
+
+          cat > "$JAVA_DIR/AndroidBridge.java" <<'JAVA'
+          package com.allami.windows11;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.content.pm.ResolveInfo;
+          import android.os.Environment;
+          import android.webkit.JavascriptInterface;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.io.File;
+          import java.util.Arrays;
+          import java.util.List;
+
+          public class AndroidBridge {
+
+              private final Context context;
+
+              public AndroidBridge(Context context) {
+                  this.context = context;
+              }
+
+              @JavascriptInterface
+              public String getRootPath() {
+                  return Environment.getExternalStorageDirectory().getAbsolutePath();
+              }
+
+              @JavascriptInterface
+              public String listFiles(String path) {
+                  JSONArray result = new JSONArray();
+                  File dir = new File(path);
+                  if (!dir.exists() || !dir.isDirectory()) {
+                      return result.toString();
+                  }
+                  File[] files = dir.listFiles();
+                  if (files == null) return result.toString();
+
+                  Arrays.sort(files, (a, b) -> {
+                      if (a.isDirectory() && !b.isDirectory()) return -1;
+                      if (!a.isDirectory() && b.isDirectory()) return 1;
+                      return a.getName().compareToIgnoreCase(b.getName());
+                  });
+
+                  for (File file : files) {
+                      try {
+                          JSONObject obj = new JSONObject();
+                          obj.put("name", file.getName());
+                          obj.put("path", file.getAbsolutePath());
+                          obj.put("isDir", file.isDirectory());
+                          obj.put("size", file.length());
+                          result.put(obj);
+                      } catch (Exception ignored) {}
+                  }
+                  return result.toString();
+              }
+
+              @JavascriptInterface
+              public boolean deleteFile(String path) {
+                  File target = new File(path);
+                  if (!target.exists()) return false;
+                  return deleteRecursively(target);
+              }
+
+              private boolean deleteRecursively(File file) {
+                  if (file.isDirectory()) {
+                      File[] children = file.listFiles();
+                      if (children != null) {
+                          for (File child : children) {
+                              if (!deleteRecursively(child)) return false;
+                          }
+                      }
+                  }
+                  return file.delete();
+              }
+
+              @JavascriptInterface
+              public boolean createFolder(String path) {
+                  return new File(path).mkdirs();
+              }
+
+              @JavascriptInterface
+              public String getInstalledApps() {
+                  JSONArray result = new JSONArray();
+                  PackageManager pm = context.getPackageManager();
+                  Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                  List<ResolveInfo> apps = pm.queryIntentActivities(intent, 0);
+
+                  for (ResolveInfo info : apps) {
+                      try {
+                          JSONObject obj = new JSONObject();
+                          obj.put("name", info.loadLabel(pm).toString());
+                          obj.put("package", info.activityInfo.packageName);
+                          result.put(obj);
+                      } catch (Exception ignored) {}
+                  }
+                  return result.toString();
+              }
+
+              @JavascriptInterface
+              public boolean launchApp(String packageName) {
+                  Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+                  if (launchIntent == null) return false;
+                  launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  context.startActivity(launchIntent);
+                  return true;
+              }
+          }
+          JAVA
+
           npx cap sync android
 
       - name: Build debug APK
