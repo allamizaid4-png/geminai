@@ -433,7 +433,6 @@ jobs:
           JAVA
 
           npx cap sync android
-          npx cap sync android
 
       - name: Build debug APK
         run: |
