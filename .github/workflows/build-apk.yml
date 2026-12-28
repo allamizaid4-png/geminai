@@ -167,7 +167,7 @@ jobs:
 
           cat > "$JAVA_DIR/AndroidBridge.java" <<'JAVA'
           package com.allami.windows11;
-
+          
           import android.content.Context;
           import android.content.Intent;
           import android.content.pm.PackageManager;
@@ -177,58 +177,247 @@ jobs:
           import org.json.JSONArray;
           import org.json.JSONObject;
           import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
           import java.util.Arrays;
           import java.util.List;
-
+          import java.util.UUID;
+          
           public class AndroidBridge {
-
+          
               private final Context context;
-
+              private final File recycleBin;
+          
               public AndroidBridge(Context context) {
-                  this.context = context;
+                  this.context = context.getApplicationContext();
+                  this.recycleBin = new File(this.context.getFilesDir(), "RecycleBin");
+                  if (!this.recycleBin.exists()) this.recycleBin.mkdirs();
               }
-
+          
               @JavascriptInterface
               public String getRootPath() {
                   return Environment.getExternalStorageDirectory().getAbsolutePath();
               }
-
+          
               @JavascriptInterface
               public String listFiles(String path) {
                   JSONArray result = new JSONArray();
                   File dir = new File(path);
-                  if (!dir.exists() || !dir.isDirectory()) {
-                      return result.toString();
-                  }
+                  if (!dir.exists() || !dir.isDirectory()) return result.toString();
                   File[] files = dir.listFiles();
                   if (files == null) return result.toString();
-
+          
                   Arrays.sort(files, (a, b) -> {
                       if (a.isDirectory() && !b.isDirectory()) return -1;
                       if (!a.isDirectory() && b.isDirectory()) return 1;
                       return a.getName().compareToIgnoreCase(b.getName());
                   });
-
+          
                   for (File file : files) {
                       try {
                           JSONObject obj = new JSONObject();
                           obj.put("name", file.getName());
                           obj.put("path", file.getAbsolutePath());
                           obj.put("isDir", file.isDirectory());
-                          obj.put("size", file.length());
+                          obj.put("size", calculateSize(file));
                           result.put(obj);
                       } catch (Exception ignored) {}
                   }
                   return result.toString();
               }
-
+          
+              // Kept for compatibility: the existing Delete button now sends items to Recycle Bin.
               @JavascriptInterface
               public boolean deleteFile(String path) {
-                  File target = new File(path);
-                  if (!target.exists()) return false;
-                  return deleteRecursively(target);
+                  return moveToRecycleBin(path);
               }
-
+          
+              @JavascriptInterface
+              public boolean moveToRecycleBin(String path) {
+                  try {
+                      File source = new File(path).getCanonicalFile();
+                      File storageRoot = Environment.getExternalStorageDirectory().getCanonicalFile();
+                      String rootPrefix = storageRoot.getPath() + File.separator;
+                      if (!source.getPath().startsWith(rootPrefix) || !source.exists()) return false;
+                      if (source.equals(storageRoot) || source.equals(recycleBin.getCanonicalFile())) return false;
+          
+                      String id = UUID.randomUUID().toString();
+                      File entry = new File(recycleBin, id);
+                      if (!entry.mkdirs()) return false;
+                      File payload = new File(entry, "payload");
+          
+                      boolean moved = source.renameTo(payload);
+                      if (!moved) {
+                          copyRecursively(source, payload);
+                          if (!deleteRecursively(source)) {
+                              deleteRecursively(entry);
+                              return false;
+                          }
+                      }
+          
+                      JSONObject metadata = new JSONObject();
+                      metadata.put("id", id);
+                      metadata.put("name", source.getName());
+                      metadata.put("originalPath", source.getAbsolutePath());
+                      metadata.put("isDir", payload.isDirectory());
+                      metadata.put("size", calculateSize(payload));
+                      metadata.put("deletedAt", System.currentTimeMillis());
+          
+                      try (FileOutputStream out = new FileOutputStream(new File(entry, "info.json"))) {
+                          out.write(metadata.toString().getBytes("UTF-8"));
+                          out.flush();
+                      }
+                      return true;
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+          
+              @JavascriptInterface
+              public String listRecycleBin() {
+                  JSONArray result = new JSONArray();
+                  File[] entries = recycleBin.listFiles();
+                  if (entries == null) return result.toString();
+                  for (File entry : entries) {
+                      try {
+                          File info = new File(entry, "info.json");
+                          if (!info.isFile()) continue;
+                          byte[] bytes = new byte[(int) info.length()];
+                          try (FileInputStream in = new FileInputStream(info)) {
+                              int offset = 0;
+                              while (offset < bytes.length) {
+                                  int count = in.read(bytes, offset, bytes.length - offset);
+                                  if (count < 0) break;
+                                  offset += count;
+                              }
+                          }
+                          result.put(new JSONObject(new String(bytes, "UTF-8")));
+                      } catch (Exception ignored) {}
+                  }
+                  return result.toString();
+              }
+          
+              @JavascriptInterface
+              public boolean restoreFile(String id) {
+                  try {
+                      if (id == null || !id.matches("[a-fA-F0-9-]{36}")) return false;
+                      File entry = new File(recycleBin, id).getCanonicalFile();
+                      if (!entry.getParentFile().equals(recycleBin.getCanonicalFile())) return false;
+                      File info = new File(entry, "info.json");
+                      File payload = new File(entry, "payload");
+                      if (!info.isFile() || !payload.exists()) return false;
+          
+                      byte[] bytes = new byte[(int) info.length()];
+                      try (FileInputStream in = new FileInputStream(info)) {
+                          int offset = 0;
+                          while (offset < bytes.length) {
+                              int count = in.read(bytes, offset, bytes.length - offset);
+                              if (count < 0) break;
+                              offset += count;
+                          }
+                      }
+                      JSONObject metadata = new JSONObject(new String(bytes, "UTF-8"));
+                      if (!id.equals(metadata.getString("id"))) return false;
+          
+                      File storageRoot = Environment.getExternalStorageDirectory().getCanonicalFile();
+                      File destination = new File(metadata.getString("originalPath")).getCanonicalFile();
+                      String rootPrefix = storageRoot.getPath() + File.separator;
+                      if (!destination.getPath().startsWith(rootPrefix)) return false;
+                      File parent = destination.getParentFile();
+                      if (parent == null || !parent.isDirectory() || destination.exists()) return false;
+          
+                      boolean restored = payload.renameTo(destination);
+                      if (!restored) {
+                          copyRecursively(payload, destination);
+                          if (!deleteRecursively(payload)) {
+                              deleteRecursively(destination);
+                              return false;
+                          }
+                      }
+                      return deleteRecursively(entry);
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+          
+              @JavascriptInterface
+              public boolean emptyRecycleBin() {
+                  File[] entries = recycleBin.listFiles();
+                  if (entries == null) return true;
+                  boolean success = true;
+                  for (File entry : entries) {
+                      if (!deleteRecursively(entry)) success = false;
+                  }
+                  return success;
+              }
+          
+              @JavascriptInterface
+              public boolean createFolder(String path) {
+                  return new File(path).mkdirs();
+              }
+          
+              @JavascriptInterface
+              public String getInstalledApps() {
+                  JSONArray result = new JSONArray();
+                  PackageManager pm = context.getPackageManager();
+                  Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                  List<ResolveInfo> apps = pm.queryIntentActivities(intent, 0);
+                  for (ResolveInfo info : apps) {
+                      try {
+                          JSONObject obj = new JSONObject();
+                          obj.put("name", info.loadLabel(pm).toString());
+                          obj.put("package", info.activityInfo.packageName);
+                          result.put(obj);
+                      } catch (Exception ignored) {}
+                  }
+                  return result.toString();
+              }
+          
+              @JavascriptInterface
+              public boolean launchApp(String packageName) {
+                  Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+                  if (launchIntent == null) return false;
+                  launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  context.startActivity(launchIntent);
+                  return true;
+              }
+          
+              private long calculateSize(File file) {
+                  if (file.isFile()) return file.length();
+                  long total = 0;
+                  File[] children = file.listFiles();
+                  if (children != null) {
+                      for (File child : children) total += calculateSize(child);
+                  }
+                  return total;
+              }
+          
+              private void copyRecursively(File source, File destination) throws IOException {
+                  if (source.isDirectory()) {
+                      if (!destination.mkdirs() && !destination.isDirectory()) {
+                          throw new IOException("Could not create destination directory");
+                      }
+                      File[] children = source.listFiles();
+                      if (children == null) throw new IOException("Could not read source directory");
+                      for (File child : children) {
+                          copyRecursively(child, new File(destination, child.getName()));
+                      }
+                  } else {
+                      File parent = destination.getParentFile();
+                      if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                          throw new IOException("Could not create destination parent");
+                      }
+                      try (FileInputStream in = new FileInputStream(source);
+                           FileOutputStream out = new FileOutputStream(destination)) {
+                          byte[] buffer = new byte[8192];
+                          int count;
+                          while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                          out.getFD().sync();
+                      }
+                  }
+              }
+          
               private boolean deleteRecursively(File file) {
                   if (file.isDirectory()) {
                       File[] children = file.listFiles();
@@ -240,41 +429,10 @@ jobs:
                   }
                   return file.delete();
               }
-
-              @JavascriptInterface
-              public boolean createFolder(String path) {
-                  return new File(path).mkdirs();
-              }
-
-              @JavascriptInterface
-              public String getInstalledApps() {
-                  JSONArray result = new JSONArray();
-                  PackageManager pm = context.getPackageManager();
-                  Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                  List<ResolveInfo> apps = pm.queryIntentActivities(intent, 0);
-
-                  for (ResolveInfo info : apps) {
-                      try {
-                          JSONObject obj = new JSONObject();
-                          obj.put("name", info.loadLabel(pm).toString());
-                          obj.put("package", info.activityInfo.packageName);
-                          result.put(obj);
-                      } catch (Exception ignored) {}
-                  }
-                  return result.toString();
-              }
-
-              @JavascriptInterface
-              public boolean launchApp(String packageName) {
-                  Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
-                  if (launchIntent == null) return false;
-                  launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                  context.startActivity(launchIntent);
-                  return true;
-              }
           }
           JAVA
 
+          npx cap sync android
           npx cap sync android
 
       - name: Build debug APK
