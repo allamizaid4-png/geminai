@@ -97,6 +97,43 @@ jobs:
           EOF
           npx cap add android
 
+          # Set the native Android window background to black before the WebView appears.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          styles = Path("android/app/src/main/res/values/styles.xml")
+          if not styles.exists():
+              raise SystemExit(f"ERROR: styles file not found: {styles}")
+
+          content = styles.read_text()
+          item = '<item name="android:windowBackground">#000000</item>'
+
+          # Apply the black window background to each style declared in styles.xml.
+          def patch_style(match):
+              block = match.group(0)
+              if 'name="android:windowBackground"' in block:
+                  return re.sub(
+                      r'<item name="android:windowBackground">.*?</item>',
+                      item,
+                      block,
+                      count=1,
+                      flags=re.S
+                  )
+              return block.replace("</style>", f"    {item}\\n    </style>")
+
+          updated, count = re.subn(
+              r'<style\\b[^>]*>.*?</style>',
+              patch_style,
+              content,
+              flags=re.S
+          )
+          if count == 0:
+              raise SystemExit("ERROR: No style definitions found in styles.xml")
+          styles.write_text(updated)
+          print(f"Applied black window background to {count} style(s).")
+          PY
+
           JAVA_DIR="android/app/src/main/java/com/allami/windows11"
           mkdir -p "$JAVA_DIR"
 
