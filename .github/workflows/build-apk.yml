@@ -40,6 +40,26 @@ jobs:
           echo "=== TOP-LEVEL FILES ==="
           ls -la www
 
+      - name: Inspect file explorer UI hooks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path("www").rglob("*.js"):
+              text = p.read_text(errors="ignore")
+              terms = ["deleteFile", "listFiles", "createFolder", "File Explorer", "This PC", "Recycle"]
+              hits = []
+              for term in terms:
+                  for m in list(re.finditer(re.escape(term), text, re.I))[:3]:
+                      a, b = max(0, m.start()-500), min(len(text), m.end()+900)
+                      hits.append((m.start(), term, text[a:b]))
+              if hits:
+                  print("\\n===== " + str(p) + " =====")
+                  for _, term, snippet in sorted(hits)[:12]:
+                      print("\\n--- " + term + " ---\\n" + snippet)
+          PY
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
