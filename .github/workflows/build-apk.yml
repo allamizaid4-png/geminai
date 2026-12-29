@@ -97,6 +97,243 @@ jobs:
           EOF
           npx cap add android
 
+          mkdir -p android/app/src/main/assets/public
+          cat > android/app/src/main/assets/public/win11-wm.js <<'WIN11WM'
+          (function () {
+            if (window.Win11WM) return;
+          
+            // 1. حقن ستايل نوافذ Windows 11 (حواف دائرية، زجاج ضبابي، ظل، أزرار)
+            const style = document.createElement("style");
+            style.textContent = `
+              .w11-window {
+                position: fixed;
+                min-width: 280px;
+                min-height: 180px;
+                background: rgba(245, 247, 250, 0.90);
+                backdrop-filter: blur(28px) saturate(140%);
+                -webkit-backdrop-filter: blur(28px) saturate(140%);
+                border: 1px solid rgba(0, 0, 0, 0.14);
+                border-radius: 8px;
+                box-shadow: 0 18px 48px rgba(0, 0, 0, 0.26), 0 2px 6px rgba(0, 0, 0, 0.08);
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                font-family: "Segoe UI", system-ui, sans-serif;
+                color: #1f1f1f;
+                transition: opacity 0.16s ease, transform 0.16s ease;
+              }
+              .w11-window.w11-minimized {
+                opacity: 0;
+                transform: translateY(40px) scale(0.92);
+                pointer-events: none;
+              }
+              .w11-titlebar {
+                height: 36px;
+                flex-shrink: 0;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding-left: 12px;
+                background: rgba(255, 255, 255, 0.62);
+                border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+                user-select: none;
+                touch-action: none;
+                cursor: grab;
+              }
+              .w11-titlebar:active { cursor: grabbing; }
+              .w11-title {
+                font-size: 13px;
+                font-weight: 500;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                pointer-events: none;
+              }
+              .w11-controls { display: flex; height: 100%; }
+              .w11-btn {
+                width: 44px;
+                height: 100%;
+                border: none;
+                background: transparent;
+                color: #1f1f1f;
+                font-size: 13px;
+                cursor: pointer;
+                transition: background 0.12s ease;
+              }
+              .w11-btn:hover { background: rgba(0, 0, 0, 0.07); }
+              .w11-btn.close:hover { background: #c42b1c; color: #fff; }
+              .w11-body {
+                flex: 1;
+                overflow: auto;
+                padding: 12px;
+                background: rgba(255, 255, 255, 0.72);
+              }
+              .w11-resize {
+                position: absolute;
+                right: 0;
+                bottom: 0;
+                width: 18px;
+                height: 18px;
+                touch-action: none;
+                cursor: nwse-resize;
+              }
+            `;
+            document.head.appendChild(style);
+          
+            let zCounter = 500;
+            let offset = 0;
+            const windows = new Map();
+          
+            function bringToFront(win) {
+              win.el.style.zIndex = ++zCounter;
+            }
+          
+            function saveRect(win) {
+              const r = win.el.getBoundingClientRect();
+              win.saved = { left: r.left, top: r.top, width: r.width, height: r.height };
+            }
+          
+            function createWindow({ id, title = "Window", width = 560, height = 380, content = "" }) {
+              if (windows.has(id)) {
+                const existing = windows.get(id);
+                existing.el.classList.remove("w11-minimized");
+                bringToFront(existing);
+                return existing;
+              }
+          
+              const el = document.createElement("div");
+              el.className = "w11-window";
+              const startX = Math.max(16, 80 + (offset % 5) * 28);
+              const startY = Math.max(16, 40 + (offset % 5) * 28);
+              offset++;
+          
+              el.style.width = Math.min(width, window.innerWidth - 32) + "px";
+              el.style.height = Math.min(height, window.innerHeight - 90) + "px";
+              el.style.left = startX + "px";
+              el.style.top = startY + "px";
+              el.style.zIndex = ++zCounter;
+          
+              el.innerHTML = `
+                <div class="w11-titlebar">
+                  <span class="w11-title">${title}</span>
+                  <div class="w11-controls">
+                    <button class="w11-btn min" title="Minimize">—</button>
+                    <button class="w11-btn snap" title="Snap Left/Right">◫</button>
+                    <button class="w11-btn max" title="Maximize">□</button>
+                    <button class="w11-btn close" title="Close">✕</button>
+                  </div>
+                </div>
+                <div class="w11-body"></div>
+                <div class="w11-resize"></div>
+              `;
+          
+              const body = el.querySelector(".w11-body");
+              if (typeof content === "string") body.innerHTML = content;
+              else if (content instanceof HTMLElement) body.appendChild(content);
+          
+              const win = { id, el, body, maximized: false, snapState: 0, saved: null };
+              windows.set(id, win);
+              document.body.appendChild(el);
+          
+              el.addEventListener("pointerdown", () => bringToFront(win));
+          
+              // أزرار التحكم (تصغير، تقسيم يمين/يسار، تكبير، إغلاق)
+              el.querySelector(".min").onclick = (e) => {
+                e.stopPropagation();
+                el.classList.add("w11-minimized");
+              };
+              el.querySelector(".close").onclick = (e) => {
+                e.stopPropagation();
+                el.remove();
+                windows.delete(id);
+              };
+              el.querySelector(".max").onclick = (e) => {
+                e.stopPropagation();
+                if (!win.maximized) {
+                  saveRect(win);
+                  el.style.left = "0px";
+                  el.style.top = "0px";
+                  el.style.width = "100vw";
+                  el.style.height = "calc(100vh - 48px)";
+                  el.style.borderRadius = "0px";
+                  win.maximized = true;
+                } else {
+                  const s = win.saved;
+                  el.style.left = s.left + "px";
+                  el.style.top = s.top + "px";
+                  el.style.width = s.width + "px";
+                  el.style.height = s.height + "px";
+                  el.style.borderRadius = "8px";
+                  win.maximized = false;
+                }
+              };
+              el.querySelector(".snap").onclick = (e) => {
+                e.stopPropagation();
+                win.maximized = false;
+                el.style.top = "0px";
+                el.style.height = "calc(100vh - 48px)";
+                el.style.width = "50vw";
+                el.style.left = win.snapState === 0 ? "0px" : "50vw";
+                win.snapState = win.snapState === 0 ? 1 : 0;
+              };
+          
+              // السحب باللمس أو الماوس
+              const titlebar = el.querySelector(".w11-titlebar");
+              let dragging = false, dx = 0, dy = 0;
+              titlebar.addEventListener("pointerdown", (e) => {
+                if (e.target.closest(".w11-btn") || win.maximized) return;
+                dragging = true;
+                const r = el.getBoundingClientRect();
+                dx = e.clientX - r.left;
+                dy = e.clientY - r.top;
+                titlebar.setPointerCapture(e.pointerId);
+              });
+              titlebar.addEventListener("pointermove", (e) => {
+                if (!dragging) return;
+                const nx = Math.max(0, Math.min(window.innerWidth - 80, e.clientX - dx));
+                const ny = Math.max(0, Math.min(window.innerHeight - 80, e.clientY - dy));
+                el.style.left = nx + "px";
+                el.style.top = ny + "px";
+              });
+              titlebar.addEventListener("pointerup", () => { dragging = false; });
+          
+              // تغيير الحجم من الزاوية السفلية اليمنى
+              const handle = el.querySelector(".w11-resize");
+              let resizing = false, startW = 0, startH = 0, sx = 0, sy = 0;
+              handle.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                resizing = true;
+                const r = el.getBoundingClientRect();
+                startW = r.width; startH = r.height;
+                sx = e.clientX; sy = e.clientY;
+                handle.setPointerCapture(e.pointerId);
+              });
+              handle.addEventListener("pointermove", (e) => {
+                if (!resizing) return;
+                el.style.width = Math.max(280, startW + (e.clientX - sx)) + "px";
+                el.style.height = Math.max(180, startH + (e.clientY - sy)) + "px";
+              });
+              handle.addEventListener("pointerup", () => { resizing = false; });
+          
+              return win;
+            }
+          
+            window.Win11WM = {
+              open: createWindow,
+              restore: (id) => {
+                const w = windows.get(id);
+                if (w) { w.el.classList.remove("w11-minimized"); bringToFront(w); }
+              },
+              close: (id) => {
+                const w = windows.get(id);
+                if (w) { w.el.remove(); windows.delete(id); }
+              },
+              list: () => Array.from(windows.keys())
+            };
+          })();
+          
+          WIN11WM
+
           # Add the Windows 11 launcher vector drawable.
           mkdir -p android/app/src/main/res/drawable
           cat > android/app/src/main/res/drawable/ic_win11_logo.xml <<'XML'
