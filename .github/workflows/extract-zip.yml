@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   extract:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Add files via upload') || contains(github.event.head_commit.message, 'Extract uploaded ZIP')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
