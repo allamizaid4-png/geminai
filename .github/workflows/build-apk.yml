@@ -100,8 +100,16 @@ jobs:
           }
           EOF
           if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
-            echo "Android native project is missing or incomplete; creating it with Capacitor."
+            echo "Android native project is missing or incomplete; preserving custom assets and recreating the platform."
+            if [ -d android ]; then
+              mv android android-custom-assets-backup
+            fi
             npx cap add android
+            mkdir -p android/app/src/main/assets/public
+            if [ -d android-custom-assets-backup/app/src/main/assets/public ]; then
+              cp -a android-custom-assets-backup/app/src/main/assets/public/. android/app/src/main/assets/public/
+            fi
+            rm -rf android-custom-assets-backup
           else
             echo "Complete Android native project found; reusing it."
           fi
