@@ -1,4 +1,7 @@
 {
+  "appId": "com.allami.windows11",
+  "appName": "Windows 11",
+  "webDir": "public",
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 0,
