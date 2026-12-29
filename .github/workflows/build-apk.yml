@@ -375,8 +375,8 @@ jobs:
               block = match.group(0)
               if 'name="android:windowBackground"' in block:
                   return re.sub(r'<item name="android:windowBackground">.*?</item>', item, block, count=1, flags=re.S)
-              return block.replace("</style>", f"    {item}\\n    </style>")
-          updated, count = re.subn(r'<style\\b[^>]*>.*?</style>', patch_style, content, flags=re.S)
+              return block.replace("</style>", f"    {item}\n    </style>")
+          updated, count = re.subn(r'<style\b[^>]*>.*?</style>', patch_style, content, flags=re.S)
           if count == 0:
               raise SystemExit("ERROR: No style definitions found in styles.xml")
           styles.write_text(updated)
