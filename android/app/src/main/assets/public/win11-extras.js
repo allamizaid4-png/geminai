@@ -69,6 +69,12 @@
         <strong style="min-width:90px">السطوع:</strong>
         <input type="range" min="10" max="100" value="80" id="w11s-bri" style="flex:1" />
       </div>
+      <div class="w11e-row">
+        <strong style="min-width:90px">المؤشر:</strong>
+        <button class="w11e-btn" id="w11s-cursor-white">أبيض</button>
+        <button class="w11e-btn" id="w11s-cursor-black">أسود</button>
+        <button class="w11e-btn" id="w11s-cursor-default">افتراضي</button>
+      </div>
       <div class="w11e-grid" style="margin-top:12px">
         <div class="w11e-card" data-s="wifi">📶 Wi-Fi</div>
         <div class="w11e-card" data-s="bluetooth">🔵 البلوتوث</div>
@@ -91,6 +97,15 @@
     };
     root.querySelector("#w11s-bri").oninput = (e) => {
       if (hasBridge() && Android.setBrightness) Android.setBrightness(parseInt(e.target.value, 10));
+    };
+    root.querySelector("#w11s-cursor-white").onclick = () => {
+      if (window.setWin11Cursor) window.setWin11Cursor("white");
+    };
+    root.querySelector("#w11s-cursor-black").onclick = () => {
+      if (window.setWin11Cursor) window.setWin11Cursor("black");
+    };
+    root.querySelector("#w11s-cursor-default").onclick = () => {
+      if (window.setWin11Cursor) window.setWin11Cursor("default");
     };
     root.querySelectorAll("[data-s]").forEach((el) => {
       el.onclick = () => {
