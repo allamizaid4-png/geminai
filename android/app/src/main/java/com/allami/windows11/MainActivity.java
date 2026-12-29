@@ -75,6 +75,15 @@ public class MainActivity extends BridgeActivity {
         setupBackButton();
         requestRuntimePermissions();
         requestAllFilesAccess();
+
+        // شاشة إقلاع Windows 11 لمدة 10 ثوانٍ
+        android.view.ViewGroup root = findViewById(android.R.id.content);
+        BootSplashView splash = new BootSplashView(this);
+        root.addView(splash, new android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        splash.fadeOutAndRemove(root, 10000);
     }
 
     @Override
