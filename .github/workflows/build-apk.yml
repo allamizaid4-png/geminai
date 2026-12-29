@@ -334,6 +334,22 @@ jobs:
           
           WIN11WM
 
+          # Include the window manager in the web assets and load it from index.html.
+          cp android/app/src/main/assets/public/win11-wm.js www/win11-wm.js
+          python3 - <<'PY'
+          from pathlib import Path
+
+          index = Path("www/index.html")
+          content = index.read_text()
+          script = '<script src="./win11-wm.js"></script>'
+          if script not in content:
+              if "</body>" not in content:
+                  raise SystemExit("ERROR: </body> not found in www/index.html")
+              content = content.replace("</body>", f"  {script}\\n</body>", 1)
+              index.write_text(content)
+          print("Loaded win11-wm.js from www/index.html")
+          PY
+
           # Add the Windows 11 launcher vector drawable.
           mkdir -p android/app/src/main/res/drawable
           cat > android/app/src/main/res/drawable/ic_win11_logo.xml <<'XML'
