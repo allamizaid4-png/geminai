@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/build-apk.yml"
       - "win11React_build.zip"
+      - "android/app/src/main/assets/public/win11-extras.js"
   workflow_dispatch:
 
 permissions:
@@ -33,6 +34,7 @@ jobs:
           fi
           WEB_ROOT="$(dirname "$INDEX_FILE")"
           cp -a "$WEB_ROOT"/. www/
+          cp android/app/src/main/assets/public/win11-extras.js www/win11-extras.js
           test -f www/index.html
           echo "Web files copied from: $WEB_ROOT"
           echo "=== EXTRACTED WEB FILE INVENTORY ==="
@@ -959,9 +961,15 @@ jobs:
           if explorer not in content:
               content = content.replace(wm, wm + "\\n  " + explorer, 1)
               index.write_text(content)
-          if content.index(wm) > content.index(explorer):
-              raise SystemExit("ERROR: Explorer script must appear after win11-wm.js")
-          print("Loaded win11-explorer.js after win11-wm.js in packaged index.html")
+          extras = '<script src="./win11-extras.js"></script>'
+          if extras not in content:
+              if "</body>" not in content:
+                  raise SystemExit("ERROR: </body> not found in packaged index.html")
+              content = content.replace("</body>", "  " + extras + "\\n</body>", 1)
+              index.write_text(content)
+          if content.index(wm) > content.index(explorer) or content.index(explorer) > content.index(extras):
+              raise SystemExit("ERROR: Script order must be wm, Explorer, then Extras")
+          print("Loaded win11-explorer.js and win11-extras.js in packaged index.html")
           PY
           echo "Created and linked android/app/src/main/assets/public/win11-explorer.js"
 
