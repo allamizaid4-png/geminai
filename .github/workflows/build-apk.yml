@@ -356,7 +356,7 @@ jobs:
           PY
 
           # Create the app launcher icon from the user's supplied four-pane Windows logo.
-          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
+          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
           cat > android/app/src/main/res/drawable/ic_win11_logo.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -404,6 +404,9 @@ jobs:
               <foreground android:drawable="@drawable/ic_win11_logo_foreground" />
           </adaptive-icon>
           XML
+          # Legacy launcher resources for Android versions below 8.0.
+          cp android/app/src/main/res/drawable/ic_win11_logo.xml android/app/src/main/res/mipmap/ic_launcher.xml
+          cp android/app/src/main/res/drawable/ic_win11_logo.xml android/app/src/main/res/mipmap/ic_launcher_round.xml
 
           # Set the native Android window background to black before the WebView appears.
           python3 - <<'PY'
