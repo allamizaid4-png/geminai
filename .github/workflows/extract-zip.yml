@@ -1,7 +1,8 @@
 name: Extract uploaded ZIP
 
 on:
-  # Disabled: the original ZIP archive is not part of the current repository.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
