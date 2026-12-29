@@ -99,10 +99,11 @@ jobs:
             "bundledWebRuntime": false
           }
           EOF
-          if [ ! -d android ]; then
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            echo "Android native project is missing or incomplete; creating it with Capacitor."
             npx cap add android
           else
-            echo "Android platform already exists; reusing the existing native project."
+            echo "Complete Android native project found; reusing it."
           fi
 
           mkdir -p android/app/src/main/assets/public
@@ -354,20 +355,54 @@ jobs:
           print("Loaded win11-wm.js from www/index.html")
           PY
 
-          # Add the Windows 11 launcher vector drawable.
-          mkdir -p android/app/src/main/res/drawable
+          # Create the app launcher icon from the user's supplied four-pane Windows logo.
+          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
           cat > android/app/src/main/res/drawable/ic_win11_logo.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
               android:height="108dp"
-              android:viewportWidth="24"
-              android:viewportHeight="24">
-              <path android:fillColor="#0095F6" android:pathData="M2,2h9.2v9.2H2z" />
-              <path android:fillColor="#0078D4" android:pathData="M12.8,2H22v9.2h-9.2z" />
-              <path android:fillColor="#0078D4" android:pathData="M2,12.8h9.2V22H2z" />
-              <path android:fillColor="#0060B8" android:pathData="M12.8,12.8H22V22h-9.2z" />
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M0,0h108v108H0z" />
+              <path android:fillColor="#128ED0" android:pathData="M12,12h40v40H12z" />
+              <path android:fillColor="#128ED0" android:pathData="M56,12h40v40H56z" />
+              <path android:fillColor="#128ED0" android:pathData="M12,56h40v40H12z" />
+              <path android:fillColor="#128ED0" android:pathData="M56,56h40v40H56z" />
           </vector>
+          XML
+          cat > android/app/src/main/res/drawable/ic_win11_logo_foreground.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#128ED0" android:pathData="M12,12h40v40H12z" />
+              <path android:fillColor="#128ED0" android:pathData="M56,12h40v40H56z" />
+              <path android:fillColor="#128ED0" android:pathData="M12,56h40v40H12z" />
+              <path android:fillColor="#128ED0" android:pathData="M56,56h40v40H56z" />
+          </vector>
+          XML
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_win11_logo_foreground" />
+          </adaptive-icon>
+          XML
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_win11_logo_foreground" />
+          </adaptive-icon>
           XML
 
           # Set the native Android window background to black before the WebView appears.
@@ -812,6 +847,26 @@ jobs:
           JAVA
 
           npx cap sync android
+
+          # Point both regular and round launcher icons to the new Windows logo.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.is_file():
+              raise SystemExit(f"ERROR: Android manifest not found: {manifest}")
+          content = manifest.read_text()
+          match = re.search(r"<application\\b[^>]*>", content, flags=re.S)
+          if not match:
+              raise SystemExit("ERROR: <application> tag not found in AndroidManifest.xml")
+          tag = match.group(0)
+          tag = re.sub(r'\\s+android:icon="[^"]*"', '', tag)
+          tag = re.sub(r'\\s+android:roundIcon="[^"]*"', '', tag)
+          tag = tag[:-1] + ' android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">'
+          content = content[:match.start()] + tag + content[match.end():]
+          manifest.write_text(content)
+          print("Android launcher icon set to the supplied Windows logo.")
+          PY
 
           # Create Explorer after Capacitor sync so the file is not overwritten by sync.
           cat > android/app/src/main/assets/public/win11-explorer.js <<'WIN11EXPLORER'
