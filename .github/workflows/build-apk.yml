@@ -944,7 +944,26 @@ jobs:
           WIN11EXPLORER
 
           test -s android/app/src/main/assets/public/win11-explorer.js
-          echo "Created android/app/src/main/assets/public/win11-explorer.js"
+
+          # Load Explorer immediately after the window manager in the packaged index.html.
+          python3 - <<'PY'
+          from pathlib import Path
+          index = Path("android/app/src/main/assets/public/index.html")
+          if not index.is_file():
+              raise SystemExit(f"ERROR: {index} not found")
+          content = index.read_text()
+          wm = '<script src="./win11-wm.js"></script>'
+          explorer = '<script src="./win11-explorer.js"></script>'
+          if wm not in content:
+              raise SystemExit("ERROR: win11-wm.js script tag not found in packaged index.html")
+          if explorer not in content:
+              content = content.replace(wm, wm + "\\n  " + explorer, 1)
+              index.write_text(content)
+          if content.index(wm) > content.index(explorer):
+              raise SystemExit("ERROR: Explorer script must appear after win11-wm.js")
+          print("Loaded win11-explorer.js after win11-wm.js in packaged index.html")
+          PY
+          echo "Created and linked android/app/src/main/assets/public/win11-explorer.js"
 
       - name: Build debug APK
         run: |
