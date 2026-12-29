@@ -1,4 +1,4 @@
-name: Extract uploaded ZIP
+name: Build Windows 11 APK
 
 on:
   push:
@@ -6,56 +6,47 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  extract:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract archive safely
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
+
+      - name: Install Capacitor Android runtime
+        run: npm install --no-save --package-lock=false @capacitor/android@6.2.0 @capacitor/core@6.2.0
+
+      - name: Prepare Capacitor web assets
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-          import shutil
+          mkdir -p android/app/src/main/assets/public
+          cp -a win11React_build/. android/app/src/main/assets/public/
+          cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
+          printf '[]' > android/app/src/main/assets/capacitor.plugins.json
 
-          archive = Path("win11React_build.zip")
-          if not archive.is_file():
-              raise SystemExit("win11React_build.zip was not found")
-          target = Path("extracted")
-          target.mkdir(exist_ok=True)
+      - name: Build debug APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
 
-          with ZipFile(archive) as z:
-              root = target.resolve()
-              for item in z.infolist():
-                  destination = (target / item.filename).resolve()
-                  if destination != root and root not in destination.parents:
-                      raise SystemExit(f"Unsafe archive path: {item.filename}")
-              z.extractall(target)
-
-          for item in target.iterdir():
-              destination = Path(item.name)
-              if destination.exists() and destination.is_dir() and item.is_dir():
-                  shutil.copytree(item, destination, dirs_exist_ok=True)
-              elif item.is_dir():
-                  shutil.copytree(item, destination, dirs_exist_ok=True)
-              else:
-                  shutil.copy2(item, destination)
-          PY
-          rm -rf extracted
-          rm win11React_build.zip
-
-      - name: Commit extracted files
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No extracted changes to commit"
-            exit 0
-          fi
-          git commit -m "Extract win11React_build.zip into repository"
-          git push
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-11-debug-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
