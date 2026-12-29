@@ -1,0 +1,62 @@
+name: Extract uploaded ZIP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Add files via upload') || contains(github.event.head_commit.message, 'Extract uploaded ZIP')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract archive safely
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          archive = Path("win11React_build.zip")
+          if not archive.is_file():
+              raise SystemExit("win11React_build.zip was not found")
+          target = Path("extracted")
+          target.mkdir(exist_ok=True)
+
+          with ZipFile(archive) as z:
+              root = target.resolve()
+              for item in z.infolist():
+                  destination = (target / item.filename).resolve()
+                  if destination != root and root not in destination.parents:
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+              z.extractall(target)
+
+          for item in target.iterdir():
+              destination = Path(item.name)
+              if destination.exists() and destination.is_dir() and item.is_dir():
+                  shutil.copytree(item, destination, dirs_exist_ok=True)
+              elif item.is_dir():
+                  shutil.copytree(item, destination, dirs_exist_ok=True)
+              else:
+                  shutil.copy2(item, destination)
+          PY
+          rm -rf extracted
+          rm win11React_build.zip
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit"
+            exit 0
+          fi
+          git commit -m "Extract win11React_build.zip into repository"
+          git push
