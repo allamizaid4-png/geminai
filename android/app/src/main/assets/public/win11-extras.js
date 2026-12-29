@@ -234,6 +234,9 @@
       ["📦 كل التطبيقات", openWin11Apps],
       ["📝 المفكرة (Notepad)", openWin11Notepad],
       ["⚙️ الإعدادات والحساب", openWin11Settings],
+      ["🖱️ تبديل لون المؤشر (أبيض/أسود)", () => {
+        if (window.toggleWin11Cursor) window.toggleWin11Cursor();
+      }],
       ["➕ مجلد جديد", () => {
         const name = prompt("اسم المجلد الجديد (داخل Download):");
         if (name && hasBridge() && Android.createFolder) {
