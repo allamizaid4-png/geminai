@@ -101,7 +101,7 @@ jobs:
           cat > android/app/src/main/assets/public/win11-wm.js <<'WIN11WM'
           (function () {
             if (window.Win11WM) return;
-          
+
             // 1. حقن ستايل نوافذ Windows 11 (حواف دائرية، زجاج ضبابي، ظل، أزرار)
             const style = document.createElement("style");
             style.textContent = `
@@ -179,20 +179,20 @@ jobs:
               }
             `;
             document.head.appendChild(style);
-          
+
             let zCounter = 500;
             let offset = 0;
             const windows = new Map();
-          
+
             function bringToFront(win) {
               win.el.style.zIndex = ++zCounter;
             }
-          
+
             function saveRect(win) {
               const r = win.el.getBoundingClientRect();
               win.saved = { left: r.left, top: r.top, width: r.width, height: r.height };
             }
-          
+
             function createWindow({ id, title = "Window", width = 560, height = 380, content = "" }) {
               if (windows.has(id)) {
                 const existing = windows.get(id);
@@ -200,22 +200,22 @@ jobs:
                 bringToFront(existing);
                 return existing;
               }
-          
+
               const el = document.createElement("div");
               el.className = "w11-window";
               const startX = Math.max(16, 80 + (offset % 5) * 28);
               const startY = Math.max(16, 40 + (offset % 5) * 28);
               offset++;
-          
+
               el.style.width = Math.min(width, window.innerWidth - 32) + "px";
               el.style.height = Math.min(height, window.innerHeight - 90) + "px";
               el.style.left = startX + "px";
               el.style.top = startY + "px";
               el.style.zIndex = ++zCounter;
-          
+
               el.innerHTML = `
                 <div class="w11-titlebar">
-                  <span class="w11-title">${title}</span>
+                  <span class="w11-title"></span>
                   <div class="w11-controls">
                     <button class="w11-btn min" title="Minimize">—</button>
                     <button class="w11-btn snap" title="Snap Left/Right">◫</button>
@@ -226,18 +226,18 @@ jobs:
                 <div class="w11-body"></div>
                 <div class="w11-resize"></div>
               `;
-          
+
+              el.querySelector(".w11-title").textContent = title;
               const body = el.querySelector(".w11-body");
               if (typeof content === "string") body.innerHTML = content;
               else if (content instanceof HTMLElement) body.appendChild(content);
-          
+
               const win = { id, el, body, maximized: false, snapState: 0, saved: null };
               windows.set(id, win);
               document.body.appendChild(el);
-          
+
               el.addEventListener("pointerdown", () => bringToFront(win));
-          
-              // أزرار التحكم (تصغير، تقسيم يمين/يسار، تكبير، إغلاق)
+
               el.querySelector(".min").onclick = (e) => {
                 e.stopPropagation();
                 el.classList.add("w11-minimized");
@@ -276,8 +276,7 @@ jobs:
                 el.style.left = win.snapState === 0 ? "0px" : "50vw";
                 win.snapState = win.snapState === 0 ? 1 : 0;
               };
-          
-              // السحب باللمس أو الماوس
+
               const titlebar = el.querySelector(".w11-titlebar");
               let dragging = false, dx = 0, dy = 0;
               titlebar.addEventListener("pointerdown", (e) => {
@@ -296,8 +295,7 @@ jobs:
                 el.style.top = ny + "px";
               });
               titlebar.addEventListener("pointerup", () => { dragging = false; });
-          
-              // تغيير الحجم من الزاوية السفلية اليمنى
+
               const handle = el.querySelector(".w11-resize");
               let resizing = false, startW = 0, startH = 0, sx = 0, sy = 0;
               handle.addEventListener("pointerdown", (e) => {
@@ -314,10 +312,10 @@ jobs:
                 el.style.height = Math.max(180, startH + (e.clientY - sy)) + "px";
               });
               handle.addEventListener("pointerup", () => { resizing = false; });
-          
+
               return win;
             }
-          
+
             window.Win11WM = {
               open: createWindow,
               restore: (id) => {
@@ -331,14 +329,12 @@ jobs:
               list: () => Array.from(windows.keys())
             };
           })();
-          
           WIN11WM
 
-          # Include the window manager in the web assets and load it from index.html.
+          # Keep the original manager available in the web build before Capacitor sync.
           cp android/app/src/main/assets/public/win11-wm.js www/win11-wm.js
           python3 - <<'PY'
           from pathlib import Path
-
           index = Path("www/index.html")
           content = index.read_text()
           script = '<script src="./win11-wm.js"></script>'
@@ -370,33 +366,17 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-
           styles = Path("android/app/src/main/res/values/styles.xml")
           if not styles.exists():
               raise SystemExit(f"ERROR: styles file not found: {styles}")
-
           content = styles.read_text()
           item = '<item name="android:windowBackground">#000000</item>'
-
-          # Apply the black window background to each style declared in styles.xml.
           def patch_style(match):
               block = match.group(0)
               if 'name="android:windowBackground"' in block:
-                  return re.sub(
-                      r'<item name="android:windowBackground">.*?</item>',
-                      item,
-                      block,
-                      count=1,
-                      flags=re.S
-                  )
+                  return re.sub(r'<item name="android:windowBackground">.*?</item>', item, block, count=1, flags=re.S)
               return block.replace("</style>", f"    {item}\\n    </style>")
-
-          updated, count = re.subn(
-              r'<style\\b[^>]*>.*?</style>',
-              patch_style,
-              content,
-              flags=re.S
-          )
+          updated, count = re.subn(r'<style\\b[^>]*>.*?</style>', patch_style, content, flags=re.S)
           if count == 0:
               raise SystemExit("ERROR: No style definitions found in styles.xml")
           styles.write_text(updated)
@@ -429,7 +409,6 @@ jobs:
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-
                   enableImmersiveFullscreen();
                   setupBridgeAndSettings();
                   requestStoragePermission();
@@ -446,9 +425,7 @@ jobs:
               @Override
               public void onWindowFocusChanged(boolean hasFocus) {
                   super.onWindowFocusChanged(hasFocus);
-                  if (hasFocus) {
-                      enableImmersiveFullscreen();
-                  }
+                  if (hasFocus) enableImmersiveFullscreen();
               }
 
               private void enableImmersiveFullscreen() {
@@ -465,14 +442,11 @@ jobs:
                   if (getBridge() == null) return;
                   WebView webView = getBridge().getWebView();
                   if (webView == null) return;
-
                   WebSettings settings = webView.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
                   settings.setAllowFileAccess(true);
                   settings.setAllowContentAccess(true);
-
-                  // ربط جسر الصلاحيات (متاح بـ JavaScript باسم window.Android)
                   webView.addJavascriptInterface(new AndroidBridge(this), "Android");
               }
 
@@ -512,10 +486,8 @@ jobs:
           import android.view.animation.LinearInterpolator;
 
           public class BootSplashView extends View {
-
               private static final int DOT_COUNT = 5;
               private static final long CYCLE_MS = 2600L;
-
               private final Paint logoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
               private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
               private final ValueAnimator animator;
@@ -524,13 +496,10 @@ jobs:
               public BootSplashView(Context context) {
                   super(context);
                   setBackgroundColor(Color.BLACK);
-
                   logoPaint.setColor(Color.parseColor("#0078D4"));
                   logoPaint.setStyle(Paint.Style.FILL);
-
                   dotPaint.setColor(Color.WHITE);
                   dotPaint.setStyle(Paint.Style.FILL);
-
                   animator = ValueAnimator.ofFloat(0f, 1f);
                   animator.setDuration(CYCLE_MS);
                   animator.setRepeatCount(ValueAnimator.INFINITE);
@@ -543,70 +512,44 @@ jobs:
               }
 
               private float windowsEase(float t) {
-                  if (t < 0.5f) {
-                      return (float) (4f * Math.pow(t, 3));
-                  } else {
-                      return (float) (1f - Math.pow(-2f * t + 2f, 3) / 2f);
-                  }
+                  if (t < 0.5f) return (float) (4f * Math.pow(t, 3));
+                  return (float) (1f - Math.pow(-2f * t + 2f, 3) / 2f);
               }
 
               @Override
               protected void onDraw(Canvas canvas) {
                   super.onDraw(canvas);
-
-                  float w = getWidth();
-                  float h = getHeight();
-                  float cx = w / 2f;
-                  float cy = h * 0.43f;
+                  float w = getWidth(), h = getHeight();
+                  float cx = w / 2f, cy = h * 0.43f;
                   float d = getResources().getDisplayMetrics().density;
-
-                  float paneSize = 44f * d;
-                  float gap = 5f * d;
-                  float left = cx - paneSize - gap / 2f;
-                  float top = cy - paneSize - gap / 2f;
-
+                  float paneSize = 44f * d, gap = 5f * d;
+                  float left = cx - paneSize - gap / 2f, top = cy - paneSize - gap / 2f;
                   canvas.drawRect(left, top, left + paneSize, top + paneSize, logoPaint);
                   canvas.drawRect(left + paneSize + gap, top, left + paneSize * 2 + gap, top + paneSize, logoPaint);
                   canvas.drawRect(left, top + paneSize + gap, left + paneSize, top + paneSize * 2 + gap, logoPaint);
                   canvas.drawRect(left + paneSize + gap, top + paneSize + gap, left + paneSize * 2 + gap, top + paneSize * 2 + gap, logoPaint);
-
-                  float ringY = h * 0.76f;
-                  float ringRadius = 17f * d;
-                  float dotRadius = 2.6f * d;
-
+                  float ringY = h * 0.76f, ringRadius = 17f * d, dotRadius = 2.6f * d;
                   for (int i = 0; i < DOT_COUNT; i++) {
-                      float delay = i * 0.065f;
-                      float t = globalProgress - delay;
+                      float t = globalProgress - i * 0.065f;
                       if (t < 0f) t += 1f;
-
                       float alpha = 1f;
-                      if (t > 0.76f) {
-                          alpha = Math.max(0f, 1f - (t - 0.76f) / 0.12f);
-                      } else if (t < 0.06f) {
-                          alpha = t / 0.06f;
-                      }
+                      if (t > 0.76f) alpha = Math.max(0f, 1f - (t - 0.76f) / 0.12f);
+                      else if (t < 0.06f) alpha = t / 0.06f;
                       if (alpha <= 0.01f) continue;
-
                       float eased = windowsEase(Math.min(1f, t / 0.80f));
                       double angleRad = Math.toRadians(eased * 720.0 + 90.0);
-
                       float dx = cx + (float) Math.cos(angleRad) * ringRadius;
                       float dy = ringY + (float) Math.sin(angleRad) * ringRadius;
-
                       dotPaint.setAlpha((int) (alpha * 255));
                       canvas.drawCircle(dx, dy, dotRadius, dotPaint);
                   }
               }
 
               public void fadeOutAndRemove(ViewGroup parent, long delayMs) {
-                  postDelayed(() -> animate()
-                          .alpha(0f)
-                          .setDuration(400)
-                          .withEndAction(() -> {
-                              animator.cancel();
-                              parent.removeView(this);
-                          })
-                          .start(), delayMs);
+                  postDelayed(() -> animate().alpha(0f).setDuration(400).withEndAction(() -> {
+                      animator.cancel();
+                      parent.removeView(this);
+                  }).start(), delayMs);
               }
 
               @Override
@@ -619,7 +562,7 @@ jobs:
 
           cat > "$JAVA_DIR/AndroidBridge.java" <<'JAVA'
           package com.allami.windows11;
-          
+
           import android.content.Context;
           import android.content.Intent;
           import android.content.pm.PackageManager;
@@ -635,23 +578,22 @@ jobs:
           import java.util.Arrays;
           import java.util.List;
           import java.util.UUID;
-          
+
           public class AndroidBridge {
-          
               private final Context context;
               private final File recycleBin;
-          
+
               public AndroidBridge(Context context) {
                   this.context = context.getApplicationContext();
                   this.recycleBin = new File(this.context.getFilesDir(), "RecycleBin");
                   if (!this.recycleBin.exists()) this.recycleBin.mkdirs();
               }
-          
+
               @JavascriptInterface
               public String getRootPath() {
                   return Environment.getExternalStorageDirectory().getAbsolutePath();
               }
-          
+
               @JavascriptInterface
               public String listFiles(String path) {
                   JSONArray result = new JSONArray();
@@ -659,13 +601,11 @@ jobs:
                   if (!dir.exists() || !dir.isDirectory()) return result.toString();
                   File[] files = dir.listFiles();
                   if (files == null) return result.toString();
-          
                   Arrays.sort(files, (a, b) -> {
                       if (a.isDirectory() && !b.isDirectory()) return -1;
                       if (!a.isDirectory() && b.isDirectory()) return 1;
                       return a.getName().compareToIgnoreCase(b.getName());
                   });
-          
                   for (File file : files) {
                       try {
                           JSONObject obj = new JSONObject();
@@ -678,13 +618,12 @@ jobs:
                   }
                   return result.toString();
               }
-          
-              // Kept for compatibility: the existing Delete button now sends items to Recycle Bin.
+
               @JavascriptInterface
               public boolean deleteFile(String path) {
                   return moveToRecycleBin(path);
               }
-          
+
               @JavascriptInterface
               public boolean moveToRecycleBin(String path) {
                   try {
@@ -693,12 +632,10 @@ jobs:
                       String rootPrefix = storageRoot.getPath() + File.separator;
                       if (!source.getPath().startsWith(rootPrefix) || !source.exists()) return false;
                       if (source.equals(storageRoot) || source.equals(recycleBin.getCanonicalFile())) return false;
-          
                       String id = UUID.randomUUID().toString();
                       File entry = new File(recycleBin, id);
                       if (!entry.mkdirs()) return false;
                       File payload = new File(entry, "payload");
-          
                       boolean moved = source.renameTo(payload);
                       if (!moved) {
                           copyRecursively(source, payload);
@@ -707,7 +644,6 @@ jobs:
                               return false;
                           }
                       }
-          
                       JSONObject metadata = new JSONObject();
                       metadata.put("id", id);
                       metadata.put("name", source.getName());
@@ -715,7 +651,6 @@ jobs:
                       metadata.put("isDir", payload.isDirectory());
                       metadata.put("size", calculateSize(payload));
                       metadata.put("deletedAt", System.currentTimeMillis());
-          
                       try (FileOutputStream out = new FileOutputStream(new File(entry, "info.json"))) {
                           out.write(metadata.toString().getBytes("UTF-8"));
                           out.flush();
@@ -725,7 +660,7 @@ jobs:
                       return false;
                   }
               }
-          
+
               @JavascriptInterface
               public String listRecycleBin() {
                   JSONArray result = new JSONArray();
@@ -749,7 +684,7 @@ jobs:
                   }
                   return result.toString();
               }
-          
+
               @JavascriptInterface
               public boolean restoreFile(String id) {
                   try {
@@ -759,7 +694,6 @@ jobs:
                       File info = new File(entry, "info.json");
                       File payload = new File(entry, "payload");
                       if (!info.isFile() || !payload.exists()) return false;
-          
                       byte[] bytes = new byte[(int) info.length()];
                       try (FileInputStream in = new FileInputStream(info)) {
                           int offset = 0;
@@ -771,14 +705,12 @@ jobs:
                       }
                       JSONObject metadata = new JSONObject(new String(bytes, "UTF-8"));
                       if (!id.equals(metadata.getString("id"))) return false;
-          
                       File storageRoot = Environment.getExternalStorageDirectory().getCanonicalFile();
                       File destination = new File(metadata.getString("originalPath")).getCanonicalFile();
                       String rootPrefix = storageRoot.getPath() + File.separator;
                       if (!destination.getPath().startsWith(rootPrefix)) return false;
                       File parent = destination.getParentFile();
                       if (parent == null || !parent.isDirectory() || destination.exists()) return false;
-          
                       boolean restored = payload.renameTo(destination);
                       if (!restored) {
                           copyRecursively(payload, destination);
@@ -792,7 +724,7 @@ jobs:
                       return false;
                   }
               }
-          
+
               @JavascriptInterface
               public boolean emptyRecycleBin() {
                   File[] entries = recycleBin.listFiles();
@@ -803,12 +735,12 @@ jobs:
                   }
                   return success;
               }
-          
+
               @JavascriptInterface
               public boolean createFolder(String path) {
                   return new File(path).mkdirs();
               }
-          
+
               @JavascriptInterface
               public String getInstalledApps() {
                   JSONArray result = new JSONArray();
@@ -825,7 +757,7 @@ jobs:
                   }
                   return result.toString();
               }
-          
+
               @JavascriptInterface
               public boolean launchApp(String packageName) {
                   Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
@@ -834,34 +766,25 @@ jobs:
                   context.startActivity(launchIntent);
                   return true;
               }
-          
+
               private long calculateSize(File file) {
                   if (file.isFile()) return file.length();
                   long total = 0;
                   File[] children = file.listFiles();
-                  if (children != null) {
-                      for (File child : children) total += calculateSize(child);
-                  }
+                  if (children != null) for (File child : children) total += calculateSize(child);
                   return total;
               }
-          
+
               private void copyRecursively(File source, File destination) throws IOException {
                   if (source.isDirectory()) {
-                      if (!destination.mkdirs() && !destination.isDirectory()) {
-                          throw new IOException("Could not create destination directory");
-                      }
+                      if (!destination.mkdirs() && !destination.isDirectory()) throw new IOException("Could not create destination directory");
                       File[] children = source.listFiles();
                       if (children == null) throw new IOException("Could not read source directory");
-                      for (File child : children) {
-                          copyRecursively(child, new File(destination, child.getName()));
-                      }
+                      for (File child : children) copyRecursively(child, new File(destination, child.getName()));
                   } else {
                       File parent = destination.getParentFile();
-                      if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                          throw new IOException("Could not create destination parent");
-                      }
-                      try (FileInputStream in = new FileInputStream(source);
-                           FileOutputStream out = new FileOutputStream(destination)) {
+                      if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("Could not create destination parent");
+                      try (FileInputStream in = new FileInputStream(source); FileOutputStream out = new FileOutputStream(destination)) {
                           byte[] buffer = new byte[8192];
                           int count;
                           while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
@@ -869,15 +792,11 @@ jobs:
                       }
                   }
               }
-          
+
               private boolean deleteRecursively(File file) {
                   if (file.isDirectory()) {
                       File[] children = file.listFiles();
-                      if (children != null) {
-                          for (File child : children) {
-                              if (!deleteRecursively(child)) return false;
-                          }
-                      }
+                      if (children != null) for (File child : children) if (!deleteRecursively(child)) return false;
                   }
                   return file.delete();
               }
@@ -885,6 +804,147 @@ jobs:
           JAVA
 
           npx cap sync android
+
+          # Create Explorer after Capacitor sync so the file is not overwritten by sync.
+          cat > android/app/src/main/assets/public/win11-explorer.js <<'WIN11EXPLORER'
+          (function () {
+            if (window.openWin11Explorer) return;
+
+            const style = document.createElement("style");
+            style.textContent = `
+              .w11x-root { display:flex; flex-direction:column; height:100%; gap:8px; font-family:"Segoe UI",system-ui,sans-serif; }
+              .w11x-bar { display:flex; gap:6px; align-items:center; }
+              .w11x-btn {
+                padding:6px 10px; border:1px solid rgba(0,0,0,0.12); border-radius:6px;
+                background:#fff; color:#1f1f1f; font-size:12px; cursor:pointer;
+              }
+              .w11x-btn:hover { background:#eef4fb; }
+              .w11x-btn.danger:hover { background:#fde7e9; border-color:#c42b1c; color:#c42b1c; }
+              .w11x-path {
+                flex:1; padding:6px 10px; border-radius:6px; background:#fff;
+                border:1px solid rgba(0,0,0,0.12); font-size:12px; color:#333;
+                overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr;
+              }
+              .w11x-list {
+                flex:1; overflow:auto; border-radius:8px; background:#fff;
+                border:1px solid rgba(0,0,0,0.08);
+              }
+              .w11x-row {
+                display:flex; align-items:center; gap:10px; padding:9px 12px;
+                border-bottom:1px solid rgba(0,0,0,0.05); font-size:13px; cursor:pointer;
+              }
+              .w11x-row:hover { background:#f0f6fc; }
+              .w11x-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr; text-align:left; }
+              .w11x-size { font-size:11px; color:#666; }
+              .w11x-empty { padding:24px; text-align:center; color:#666; font-size:13px; }
+            `;
+            document.head.appendChild(style);
+
+            function formatSize(bytes) {
+              if (!bytes || bytes < 1024) return (bytes || 0) + " B";
+              if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+              return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+            }
+
+            window.openWin11Explorer = function () {
+              const root = document.createElement("div");
+              root.className = "w11x-root";
+
+              if (!window.Android || !window.Android.getRootPath) {
+                root.innerHTML = `<div class="w11x-empty">جسر Android غير متاح هنا (يشتغل داخل تطبيق APK فقط).</div>`;
+                window.Win11WM.open({ id: "real-explorer", title: "File Explorer", width: 620, height: 420, content: root });
+                return;
+              }
+
+              let currentPath = window.Android.getRootPath();
+
+              root.innerHTML = `
+                <div class="w11x-bar">
+                  <button class="w11x-btn" data-act="up">⬆ رجوع</button>
+                  <div class="w11x-path"></div>
+                  <button class="w11x-btn" data-act="new">➕ مجلد</button>
+                  <button class="w11x-btn" data-act="refresh">↻</button>
+                </div>
+                <div class="w11x-list"></div>
+              `;
+
+              const pathEl = root.querySelector(".w11x-path");
+              const listEl = root.querySelector(".w11x-list");
+
+              function render() {
+                pathEl.textContent = currentPath;
+                listEl.innerHTML = "";
+                let items = [];
+                try { items = JSON.parse(window.Android.listFiles(currentPath) || "[]"); }
+                catch (e) { items = []; }
+
+                if (!items.length) {
+                  listEl.innerHTML = `<div class="w11x-empty">المجلد فارغ (أو تأكد من تفعيل صلاحية جميع الملفات).</div>`;
+                  return;
+                }
+
+                items.forEach((item) => {
+                  const row = document.createElement("div");
+                  row.className = "w11x-row";
+                  row.innerHTML = `
+                    <span>${item.isDir ? "📁" : "📄"}</span>
+                    <span class="w11x-name"></span>
+                    <span class="w11x-size">${item.isDir ? "" : formatSize(item.size)}</span>
+                    <button class="w11x-btn danger" data-del="1">حذف</button>
+                  `;
+                  row.querySelector(".w11x-name").textContent = item.name;
+
+                  row.addEventListener("click", (e) => {
+                    if (e.target.closest("[data-del]")) return;
+                    if (item.isDir) {
+                      currentPath = item.path;
+                      render();
+                    }
+                  });
+
+                  row.querySelector("[data-del]").addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    if (confirm("حذف: " + item.name + " ؟")) {
+                      window.Android.deleteFile(item.path);
+                      render();
+                    }
+                  });
+
+                  listEl.appendChild(row);
+                });
+              }
+
+              root.querySelector('[data-act="up"]').onclick = () => {
+                const idx = currentPath.lastIndexOf("/");
+                if (idx > 0) {
+                  currentPath = currentPath.substring(0, idx);
+                  render();
+                }
+              };
+              root.querySelector('[data-act="refresh"]').onclick = render;
+              root.querySelector('[data-act="new"]').onclick = () => {
+                const name = prompt("اسم المجلد الجديد:");
+                if (name && name.trim()) {
+                  window.Android.createFolder(currentPath + "/" + name.trim());
+                  render();
+                }
+              };
+
+              render();
+
+              window.Win11WM.open({
+                id: "real-explorer",
+                title: "File Explorer",
+                width: 640,
+                height: 430,
+                content: root
+              });
+            };
+          })();
+          WIN11EXPLORER
+
+          test -s android/app/src/main/assets/public/win11-explorer.js
+          echo "Created android/app/src/main/assets/public/win11-explorer.js"
 
       - name: Build debug APK
         run: |
