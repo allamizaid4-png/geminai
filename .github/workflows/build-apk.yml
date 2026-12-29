@@ -99,7 +99,11 @@ jobs:
             "bundledWebRuntime": false
           }
           EOF
-          npx cap add android
+          if [ ! -d android ]; then
+            npx cap add android
+          else
+            echo "Android platform already exists; reusing the existing native project."
+          fi
 
           mkdir -p android/app/src/main/assets/public
           cat > android/app/src/main/assets/public/win11-wm.js <<'WIN11WM'
