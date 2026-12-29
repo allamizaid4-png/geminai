@@ -859,12 +859,12 @@ jobs:
           if not manifest.is_file():
               raise SystemExit(f"ERROR: Android manifest not found: {manifest}")
           content = manifest.read_text()
-          match = re.search(r"<application\\b[^>]*>", content, flags=re.S)
+          match = re.search(r"<application\b[^>]*>", content, flags=re.S)
           if not match:
               raise SystemExit("ERROR: <application> tag not found in AndroidManifest.xml")
           tag = match.group(0)
-          tag = re.sub(r'\\s+android:icon="[^"]*"', '', tag)
-          tag = re.sub(r'\\s+android:roundIcon="[^"]*"', '', tag)
+          tag = re.sub(r'\s+android:icon="[^"]*"', '', tag)
+          tag = re.sub(r'\s+android:roundIcon="[^"]*"', '', tag)
           tag = tag[:-1] + ' android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">'
           content = content[:match.start()] + tag + content[match.end():]
           manifest.write_text(content)
