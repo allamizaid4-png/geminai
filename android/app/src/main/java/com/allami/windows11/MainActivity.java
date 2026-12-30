@@ -3,6 +3,7 @@ package com.allami.windows11;
 import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.role.RoleManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -86,6 +87,36 @@ public class MainActivity extends BridgeActivity {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ));
         splash.fadeOutAndRemove(root, 15000);
+
+        // Ask Android once whether the user wants to make this app the Home launcher.
+        new android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed(this::requestHomeLauncherRole, 15500);
+    }
+
+    private void requestHomeLauncherRole() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (prefs.getBoolean("home_launcher_prompt_shown", false)) return;
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                RoleManager roleManager = getSystemService(RoleManager.class);
+                if (roleManager == null
+                        || !roleManager.isRoleAvailable(RoleManager.ROLE_HOME)
+                        || roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    return;
+                }
+                prefs.edit().putBoolean("home_launcher_prompt_shown", true).apply();
+                startActivityForResult(
+                        roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME),
+                        1002
+                );
+            } else {
+                prefs.edit().putBoolean("home_launcher_prompt_shown", true).apply();
+                startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "يمكن اختيار Windows 11 من إعدادات التطبيقات الافتراضية في Android", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
