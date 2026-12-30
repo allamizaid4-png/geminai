@@ -320,7 +320,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private final class WindowsNativeBridge {
+    public final class WindowsNativeBridge {
         @JavascriptInterface
         public void openFilePicker() {
             runOnUiThread(() -> {
