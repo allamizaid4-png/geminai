@@ -15,32 +15,23 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Extract source archive and collect menu files
         shell: bash
         run: |
           mkdir -p /tmp/win11-source menu-candidates
           unzip -q "win11React-master (1).zip" -d /tmp/win11-source
-          echo "Archive extracted."
-          find /tmp/win11-source -type f | grep -E '/components/menu/index\\.(js|jsx)$' > /tmp/menu-files.txt || true
-          echo "Menu files found:"
-          cat /tmp/menu-files.txt || true
+          find /tmp/win11-source -type f | grep -F '/src/components/menu/index.jsx' > /tmp/menu-files.txt || true
+          find /tmp/win11-source -type f | grep -F '/src/components/menu/menu.scss' >> /tmp/menu-files.txt || true
+          cat /tmp/menu-files.txt
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             rel="${file#/tmp/win11-source/}"
             mkdir -p "menu-candidates/$(dirname "$rel")"
             cp "$file" "menu-candidates/$rel"
           done < /tmp/menu-files.txt
-          if [ -z "$(find menu-candidates -type f -print -quit)" ]; then
-            echo "No exact menu index file found; listing menu-related files:"
-            find /tmp/win11-source -type f | grep -i menu | head -100 > menu-candidates/NOT_FOUND.txt || true
-            cat menu-candidates/NOT_FOUND.txt
-          fi
-
-      - name: Upload extracted menu candidates
-        uses: actions/upload-artifact@v4
+          test -n "$(find menu-candidates -type f -print -quit)"
+      - uses: actions/upload-artifact@v4
         with:
           name: extracted-menu-source
           path: menu-candidates/
