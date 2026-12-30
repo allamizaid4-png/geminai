@@ -18,6 +18,10 @@ import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import org.json.JSONObject;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -160,6 +164,8 @@ public class MainActivity extends BridgeActivity {
         webView.setHorizontalScrollBarEnabled(false);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
+        webView.addJavascriptInterface(new WindowsNativeBridge(), "WindowsNative");
+
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -213,6 +219,134 @@ public class MainActivity extends BridgeActivity {
                 Toast.makeText(this, "تعذر بدء التحميل", Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+
+    private Uri selectedNativeFileUri;
+    private String selectedNativeMime;
+    private String selectedNativeName;
+
+    private final ActivityResultLauncher<Intent> nativeDocumentLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null
+                        || result.getData().getData() == null) return;
+                Uri uri = result.getData().getData();
+                selectedNativeFileUri = uri;
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                selectedNativeMime = getContentResolver().getType(uri);
+                selectedNativeName = "Selected file";
+                try (Cursor cursor = getContentResolver().query(
+                        uri, null, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                        if (column >= 0) selectedNativeName = cursor.getString(column);
+                    }
+                } catch (Exception ignored) { }
+                try {
+                    JSONObject payload = new JSONObject();
+                    payload.put("name", selectedNativeName);
+                    payload.put("mime", selectedNativeMime == null ? "" : selectedNativeMime);
+                    WebView webView = getBridge() == null ? null : getBridge().getWebView();
+                    if (webView != null) {
+                        webView.evaluateJavascript(
+                                "window.onWindowsNativeFilePicked && window.onWindowsNativeFilePicked("
+                                        + payload.toString() + ")", null);
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(this, "تعذر قراءة معلومات الملف", Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    private void openPickedFile(boolean installApk) {
+        Uri uri = selectedNativeFileUri;
+        if (uri == null) {
+            Toast.makeText(this, "اختر ملفاً أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            if (installApk) {
+                if (selectedNativeName == null
+                        || !selectedNativeName.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+                    Toast.makeText(this, "الملف المحدد ليس APK", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        && !getPackageManager().canRequestPackageInstalls()) {
+                    Intent permissionIntent = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(permissionIntent);
+                    Toast.makeText(this, "اسمح بالتثبيت من هذه الصفحة ثم أعد المحاولة", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+                install.setData(uri);
+                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(install);
+            } else {
+                Intent open = new Intent(Intent.ACTION_VIEW);
+                open.setDataAndType(uri, selectedNativeMime == null ? "*/*" : selectedNativeMime);
+                open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(open, "Open file"));
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, installApk ? "تعذر فتح مثبت Android" : "لا يوجد تطبيق مناسب لفتح الملف", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openAndroidSettingsPage(String section) {
+        String action;
+        switch (section == null ? "" : section) {
+            case "wifi": action = Settings.ACTION_WIFI_SETTINGS; break;
+            case "bluetooth": action = Settings.ACTION_BLUETOOTH_SETTINGS; break;
+            case "display": action = Settings.ACTION_DISPLAY_SETTINGS; break;
+            case "sound": action = Settings.ACTION_SOUND_SETTINGS; break;
+            case "apps": action = Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS; break;
+            case "storage": action = Settings.ACTION_INTERNAL_STORAGE_SETTINGS; break;
+            case "home": action = Settings.ACTION_HOME_SETTINGS; break;
+            default:
+                Intent appInfo = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(appInfo);
+                return;
+        }
+        try {
+            startActivity(new Intent(action));
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
+    }
+
+    private final class WindowsNativeBridge {
+        @JavascriptInterface
+        public void openFilePicker() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                nativeDocumentLauncher.launch(intent);
+            });
+        }
+
+        @JavascriptInterface
+        public void openSelectedFile() {
+            runOnUiThread(() -> openPickedFile(false));
+        }
+
+        @JavascriptInterface
+        public void installSelectedApk() {
+            runOnUiThread(() -> openPickedFile(true));
+        }
+
+        @JavascriptInterface
+        public void openAndroidSettings(String section) {
+            runOnUiThread(() -> openAndroidSettingsPage(section));
+        }
     }
 
     private void setupBackButton() {
