@@ -36,6 +36,8 @@ public class MainActivity extends BridgeActivity {
 
     private static final int REQ_PERMISSIONS = 1001;
     private ValueCallback<Uri[]> filePathCallback;
+    private boolean storageSettingsOpened = false;
+    private boolean installSettingsOpened = false;
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -74,7 +76,7 @@ public class MainActivity extends BridgeActivity {
         setupSmoothWebView();
         setupBackButton();
         requestRuntimePermissions();
-        requestAllFilesAccess();
+        requestSpecialAccess();
 
         // شاشة إقلاع Windows 11 لمدة 10 ثوانٍ
         android.view.ViewGroup root = findViewById(android.R.id.content);
@@ -83,13 +85,14 @@ public class MainActivity extends BridgeActivity {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        splash.fadeOutAndRemove(root, 10000);
+        splash.fadeOutAndRemove(root, 15000);
     }
 
     @Override
     public void onResume() {
         super.onResume();
         hideSystemBars();
+        requestSpecialAccess();
     }
 
     @Override
@@ -235,15 +238,38 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
+    private void requestSpecialAccess() {
+        // الوصول إلى الملفات: يفتح إعدادات أندرويد ليوافق المستخدم بنفسه.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && !Environment.isExternalStorageManager()
+                && !storageSettingsOpened) {
+            storageSettingsOpened = true;
+            try {
                 Intent intent = new Intent(
                         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         Uri.parse("package:" + getPackageName())
                 );
                 startActivity(intent);
+            } catch (Exception e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                } catch (Exception ignored) { }
             }
+            return;
+        }
+
+        // تثبيت ملفات APK يتطلب موافقة منفصلة من إعدادات أندرويد.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()
+                && !installSettingsOpened) {
+            installSettingsOpened = true;
+            try {
+                Intent intent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())
+                );
+                startActivity(intent);
+            } catch (Exception ignored) { }
         }
     }
 }
