@@ -22,4 +22,9 @@ android {
 
 dependencies {
     implementation project(":capacitor-android")
+
+    // AndroidX dependencies required by MainActivity and Capacitor BridgeActivity
+    implementation "androidx.appcompat:appcompat:1.6.1"
+    implementation "androidx.activity:activity:1.8.2"
+    implementation "androidx.core:core:1.12.0"
 }
