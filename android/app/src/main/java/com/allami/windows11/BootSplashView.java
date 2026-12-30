@@ -12,7 +12,7 @@ import android.view.animation.LinearInterpolator;
 public class BootSplashView extends View {
 
     private static final int DOT_COUNT = 5;
-    private static final long CYCLE_MS = 3200L;
+    private static final long CYCLE_MS = 5200L;
 
     private final Paint logoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -74,26 +74,17 @@ public class BootSplashView extends View {
         float ringRadius = 17f * d;
         float dotRadius = 2.6f * d;
 
+        // دوران هادئ: دورة واحدة كاملة خلال 5.2 ثانية، مع تدرج خفيف بين النقاط.
+        float rotation = globalProgress * 360f;
         for (int i = 0; i < DOT_COUNT; i++) {
-            float delay = i * 0.065f;
-            float t = globalProgress - delay;
-            if (t < 0f) t += 1f;
-
-            float alpha = 1f;
-            if (t > 0.76f) {
-                alpha = Math.max(0f, 1f - (t - 0.76f) / 0.12f);
-            } else if (t < 0.06f) {
-                alpha = t / 0.06f;
-            }
-            if (alpha <= 0.01f) continue;
-
-            float eased = windowsEase(Math.min(1f, t / 0.80f));
-            double angleRad = Math.toRadians(eased * 720.0 + 90.0);
+            float angle = rotation + i * (360f / DOT_COUNT) + 90f;
+            double angleRad = Math.toRadians(angle);
 
             float dx = cx + (float) Math.cos(angleRad) * ringRadius;
             float dy = ringY + (float) Math.sin(angleRad) * ringRadius;
 
-            dotPaint.setAlpha((int) (alpha * 255));
+            int alpha = 105 + (DOT_COUNT - i) * 30;
+            dotPaint.setAlpha(Math.min(255, alpha));
             canvas.drawCircle(dx, dy, dotRadius, dotPaint);
         }
     }
