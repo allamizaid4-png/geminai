@@ -12,7 +12,7 @@ import android.view.animation.LinearInterpolator;
 public class BootSplashView extends View {
 
     private static final int DOT_COUNT = 5;
-    private static final long CYCLE_MS = 2600L;
+    private static final long CYCLE_MS = 3200L;
 
     private final Paint logoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -58,11 +58,11 @@ public class BootSplashView extends View {
         float cy = h / 2f;
         float d = getResources().getDisplayMetrics().density;
 
-        // 1. شعار Windows 11 بالوسط تماماً
-        float paneSize = 46f * d;
+        // 1. شعار Windows 11 أكبر ومرفوع قليلاً عن منتصف الشاشة
+        float paneSize = 64f * d;
         float gap = 5f * d;
         float left = cx - paneSize - gap / 2f;
-        float top = cy - paneSize - gap / 2f;
+        float top = cy - paneSize - gap / 2f - 72f * d;
 
         canvas.drawRect(left, top, left + paneSize, top + paneSize, logoPaint);
         canvas.drawRect(left + paneSize + gap, top, left + paneSize * 2 + gap, top + paneSize, logoPaint);
