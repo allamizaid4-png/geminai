@@ -1,0 +1,48 @@
+name: Inspect Windows 11 source archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-source-archive.yml"
+      - "win11React-master (1).zip"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive and collect menu files
+        shell: bash
+        run: |
+          mkdir -p /tmp/win11-source menu-candidates
+          unzip -q "win11React-master (1).zip" -d /tmp/win11-source
+          echo "Archive top-level entries:"
+          find /tmp/win11-source -maxdepth 2 -type d | head -80
+          echo "Menu-related source files:"
+          find /tmp/win11-source -type f \\( -path "*/components/menu/index.js" -o -path "*/components/menu/index.jsx" -o -path "*/src/components/menu/index.js" -o -path "*/src/components/menu/index.jsx" \\) -print
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            rel="${file#/tmp/win11-source/}"
+            mkdir -p "menu-candidates/$(dirname "$rel")"
+            cp "$file" "menu-candidates/$rel"
+          done < <(find /tmp/win11-source -type f \\( -path "*/components/menu/index.js" -o -path "*/components/menu/index.jsx" -o -path "*/src/components/menu/index.js" -o -path "*/src/components/menu/index.jsx" \\))
+          if [ -z "$(find menu-candidates -type f -print -quit)" ]; then
+            echo "No exact menu index file found; listing all menu directory files:"
+            find /tmp/win11-source -type f -ipath "*menu*" | head -100 > menu-candidates/NOT_FOUND.txt
+            cat menu-candidates/NOT_FOUND.txt
+          fi
+
+      - name: Upload extracted menu candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: extracted-menu-source
+          path: menu-candidates/
+          if-no-files-found: error
+          retention-days: 7
