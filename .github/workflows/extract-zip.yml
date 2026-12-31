@@ -33,7 +33,7 @@ jobs:
         run: |
           npm install
           npm run build
-          test -d dist
+          test -d build
 
       - name: Locate Android SDK manager
         shell: bash
@@ -67,7 +67,7 @@ jobs:
         run: |
           rm -rf android/app/src/main/assets/public
           mkdir -p android/app/src/main/assets/public
-          cp -a win11React/dist/. android/app/src/main/assets/public/
+          cp -a win11React/build/. android/app/src/main/assets/public/
           cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
           printf '[]' > android/app/src/main/assets/capacitor.plugins.json
 
