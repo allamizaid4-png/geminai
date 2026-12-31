@@ -1,16 +1,25 @@
 import icons from "./apps";
 
+const readList = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 var { taskbar, desktop, pinned, recent } = {
-  taskbar: (localStorage.getItem("taskbar") &&
-    JSON.parse(localStorage.getItem("taskbar"))) || [
+  taskbar: readList("taskbar", [
     "Settings",
     "File Explorer",
     "Browser",
     "Store",
     "Spotify",
-  ],
-  desktop: (localStorage.getItem("desktop") &&
-    JSON.parse(localStorage.getItem("desktop"))) || [
+  ]),
+  desktop: readList("desktop", [
     "Blue",
     "Unescape",
     "Recycle Bin",
@@ -20,9 +29,8 @@ var { taskbar, desktop, pinned, recent } = {
     "Github",
     "Spotify",
     "Buy me a coffee",
-  ],
-  pinned: (localStorage.getItem("pinned") &&
-    JSON.parse(localStorage.getItem("pinned"))) || [
+  ]),
+  pinned: readList("pinned", [
     "Browser",
     "Get Started",
     "Task Manager",
@@ -41,9 +49,8 @@ var { taskbar, desktop, pinned, recent } = {
     "Github",
     "Discord",
     "Camera",
-  ],
-  recent: (localStorage.getItem("recent") &&
-    JSON.parse(localStorage.getItem("recent"))) || [
+  ]),
+  recent: readList("recent", [
     "Mail",
     "Twitter",
     "Terminal",
@@ -51,32 +58,28 @@ var { taskbar, desktop, pinned, recent } = {
     "File Explorer",
     "Spotify",
     "Edge",
-  ],
+  ]),
 };
 
-if (desktop.includes("Buy me a coffee") === false) {
-  desktop.push("Buy me a coffee");
-}
+const sortBySavedOrder = (list) => (a, b) => {
+  const aIndex = list.indexOf(a.name);
+  const bIndex = list.indexOf(b.name);
+  return aIndex - bIndex;
+};
 
 export const taskApps = icons.filter((x) => taskbar.includes(x.name));
 
 export const desktopApps = icons
   .filter((x) => desktop.includes(x.name))
-  .sort((a, b) => {
-    return desktop.indexOf(a.name) > desktop.indexOf(b.name) ? 1 : -1;
-  });
+  .sort(sortBySavedOrder(desktop));
 
 export const pinnedApps = icons
   .filter((x) => pinned.includes(x.name))
-  .sort((a, b) => {
-    return pinned.indexOf(a.name) > pinned.indexOf(b.name) ? 1 : -1;
-  });
+  .sort(sortBySavedOrder(pinned));
 
 export const recentApps = icons
   .filter((x) => recent.includes(x.name))
-  .sort((a, b) => {
-    return recent.indexOf(a.name) > recent.indexOf(b.name) ? 1 : -1;
-  });
+  .sort(sortBySavedOrder(recent));
 
 export const allApps = icons.filter((app) => {
   return app.type === "app";
