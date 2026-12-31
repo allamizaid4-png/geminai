@@ -102,15 +102,40 @@ export const changeTaskAlign = (align, menu) => {
   store.dispatch({ type: "MENUCHNG", payload: tmpMenu });
 };
 
-const findAppFromMenu = (apps, data) => {
-  const key = Object.keys(apps).find(
-    (x) =>
-      apps[x]?.action === data.type ||
-      (data.payload != null &&
-        data.payload !== "" &&
-        apps[x]?.payload === data.payload)
-  );
-  return key ? apps[key] : null;
+const findAppFromMenu = (menu) => {
+  const dataset = menu?.dataset || {};
+  const attrName = (menu?.attr?.name || "").trim();
+  const dataName = (dataset.name || attrName || "").trim();
+  const actionType = dataset.action || "";
+  const payload = dataset.payload || "";
+
+  const state = store.getState();
+  const deskApps = state.desktop?.apps || [];
+  const all = [...deskApps, ...Object.values(state.apps || {})];
+
+  // 1) طابق بالاسم المباشر أولاً (الأدق لـ Github و Blue و Recycle Bin)
+  if (dataName) {
+    const byName = all.find(
+      (x) => x && x.name && x.name.toLowerCase() === dataName.toLowerCase()
+    );
+    if (byName) return byName;
+  }
+
+  // 2) طابق بـ action + payload معاً (حتى ما يخلط Github و Buy me a coffee)
+  if (actionType && payload) {
+    const byBoth = all.find(
+      (x) => x && x.action === actionType && x.payload === payload
+    );
+    if (byBoth) return byBoth;
+  }
+
+  // 3) طابق بـ action فقط كخيار أخير
+  if (actionType) {
+    const byAction = all.find((x) => x && x.action === actionType);
+    if (byAction) return byAction;
+  }
+
+  return null;
 };
 
 export const performApp = (act, menu) => {
@@ -122,48 +147,38 @@ export const performApp = (act, menu) => {
   if (act == "open") {
     if (data.type) store.dispatch(data);
   } else if (act == "delshort") {
-    if (data.type) {
-      var apps = store.getState().apps;
-      var app = findAppFromMenu(apps, data);
-
-      if (app) {
-        removeFromDesktopStorage(app.name);
-        store.dispatch({ type: "DESKREM", payload: app.name });
-      }
+    var app = findAppFromMenu(menu);
+    if (app) {
+      removeFromDesktopStorage(app.name);
+      store.dispatch({ type: "DESKREM", payload: app.name });
     }
   }
 };
 
 export const delApp = (act, menu) => {
-  var data = {
-    type: menu?.dataset?.action,
-    payload: menu?.dataset?.payload,
-  };
-
   if (act == "delete") {
-    if (data.type) {
-      var apps = store.getState().apps;
-      var app = findAppFromMenu(apps, data);
+    var app = findAppFromMenu(menu);
 
-      if (app) {
+    if (app) {
+      if (app.action && app.action !== "EXTERNAL") {
         store.dispatch({ type: app.action, payload: "close" });
-
-        if (app.pwa === true) {
-          store.dispatch({ type: "DELAPP", payload: app.icon });
-
-          try {
-            var installed = localStorage.getItem("installed");
-            installed = installed ? JSON.parse(installed) : [];
-            installed = installed.filter((x) => x.icon !== app.icon);
-            localStorage.setItem("installed", JSON.stringify(installed));
-          } catch (err) {
-            console.warn("Failed updating installed apps:", err);
-          }
-        }
-
-        removeFromDesktopStorage(app.name);
-        store.dispatch({ type: "DESKREM", payload: app.name });
       }
+
+      if (app.pwa === true) {
+        store.dispatch({ type: "DELAPP", payload: app.icon });
+
+        try {
+          var installed = localStorage.getItem("installed");
+          installed = installed ? JSON.parse(installed) : [];
+          installed = installed.filter((x) => x.icon !== app.icon);
+          localStorage.setItem("installed", JSON.stringify(installed));
+        } catch (err) {
+          console.warn("Failed updating installed apps:", err);
+        }
+      }
+
+      removeFromDesktopStorage(app.name);
+      store.dispatch({ type: "DESKREM", payload: app.name });
     }
   }
 };
