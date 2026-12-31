@@ -42,14 +42,23 @@ export const ActMenu = () => {
 
   const clickDispatch = (event) => {
     event.stopPropagation();
+    const target = event.currentTarget;
+    if (target.dataset.dsb === "true") return;
+
     var action = {
-      type: event.target.dataset.action,
-      payload: event.target.dataset.payload,
+      type: target.dataset.action,
+      payload: target.dataset.payload,
     };
 
     if (action.type) {
       if (action.type != action.type.toUpperCase()) {
-        Actions[action.type](action.payload, menu);
+        if (typeof Actions[action.type] === "function") {
+          try {
+            Actions[action.type](action.payload, menu);
+          } catch (err) {
+            console.warn("Action failed:", action.type, err);
+          }
+        }
       } else {
         dispatch(action);
       }
