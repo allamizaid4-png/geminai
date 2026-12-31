@@ -15,11 +15,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: win11React/package-lock.json
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Build win11React web app
+        working-directory: win11React
+        run: |
+          npm install
+          npm run build
+          test -d dist
 
       - name: Locate Android SDK manager
         shell: bash
@@ -48,10 +62,12 @@ jobs:
       - name: Install Capacitor Android runtime
         run: npm install --no-save --package-lock=false @capacitor/android@6.2.0 @capacitor/core@6.2.0
 
-      - name: Prepare Capacitor web assets
+      - name: Copy web build to Capacitor assets
+        shell: bash
         run: |
+          rm -rf android/app/src/main/assets/public
           mkdir -p android/app/src/main/assets/public
-          cp -a win11React_build/. android/app/src/main/assets/public/
+          cp -a win11React/dist/. android/app/src/main/assets/public/
           cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
           printf '[]' > android/app/src/main/assets/capacitor.plugins.json
 
