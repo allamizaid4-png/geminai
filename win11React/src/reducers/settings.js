@@ -1,6 +1,4 @@
-import { desktopApps } from "../utils";
-
-const defState = {
+const baseState = {
   system: {
     power: {
       saver: {
@@ -37,6 +35,42 @@ const defState = {
   },
 };
 
+const loadSavedSettings = () => {
+  try {
+    const raw = localStorage.getItem("setting");
+    if (!raw) return baseState;
+    const saved = JSON.parse(raw);
+    return {
+      ...baseState,
+      ...saved,
+      person: {
+        ...baseState.person,
+        ...(saved.person || {}),
+      },
+      system: {
+        ...baseState.system,
+        ...(saved.system || {}),
+      },
+      devices: {
+        ...baseState.devices,
+        ...(saved.devices || {}),
+      },
+      network: {
+        ...baseState.network,
+        ...(saved.network || {}),
+      },
+      privacy: {
+        ...baseState.privacy,
+        ...(saved.privacy || {}),
+      },
+    };
+  } catch {
+    return baseState;
+  }
+};
+
+const defState = loadSavedSettings();
+
 document.body.dataset.theme = defState.person.theme;
 
 const changeVal = (obj, path, val = "togg") => {
@@ -56,7 +90,7 @@ const changeVal = (obj, path, val = "togg") => {
 };
 
 const settReducer = (state = defState, action) => {
-  var tmpState = { ...state },
+  var tmpState = JSON.parse(JSON.stringify(state)),
     changed = false;
   switch (action.type) {
     case "STNGTHEME":
@@ -75,7 +109,7 @@ const settReducer = (state = defState, action) => {
       changed = true;
       tmpState = { ...action.payload };
       break;
-    case "TOGGAIRPLNMD":
+    case "TOGGAIRPLNMD": {
       changed = true;
       const airPlaneModeStatus = tmpState.network.airplane;
       if (tmpState.network.wifi.state === true && !airPlaneModeStatus) {
@@ -85,9 +119,17 @@ const settReducer = (state = defState, action) => {
         tmpState = changeVal(tmpState, "devices.bluetooth");
       }
       tmpState = changeVal(tmpState, "network.airplane");
+      break;
+    }
+    default:
+      break;
   }
 
-  if (changed) localStorage.setItem("setting", JSON.stringify(tmpState));
+  if (changed) {
+    try {
+      localStorage.setItem("setting", JSON.stringify(tmpState));
+    } catch {}
+  }
   return tmpState;
 };
 
