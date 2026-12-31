@@ -1,34 +1,20 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
 
 export const AboutWin = () => {
   const { abOpen } = useSelector((state) => state.desktop);
-  const { locked, booted } = useSelector((state) => state.wallpaper);
-  const [open, setOpen] = useState(
-    true && import.meta.env.MODE != "development",
-  );
-  const [timer, setTimer] = useState(
-    localStorage.getItem("closeAbout") == "true" ? 0 : 5,
-  );
   const dispatch = useDispatch();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   const action = () => {
-    setOpen(false);
-    localStorage.setItem("closeAbout", true);
+    try {
+      localStorage.setItem("closeAbout", "true");
+    } catch {}
     dispatch({ type: "DESKABOUT", payload: false });
   };
 
-  useEffect(() => {
-    if (timer > 0 && !locked && booted) {
-      setTimeout(() => {
-        setTimer(timer - 1);
-      }, 1000);
-    }
-  }, [timer, locked, booted]);
-
-  return open || abOpen ? (
+  return abOpen ? (
     <div className="aboutApp floatTab dpShad">
       <div className="content p-6">
         <div className="text-xl font-semibold">{t("about.title")}</div>
@@ -66,9 +52,8 @@ export const AboutWin = () => {
         <p>{t("about.microsoftcopywrite")}.</p>
       </div>
       <div className="okbtn px-6 py-4">
-        <div data-allow={timer == 0} onClick={timer == 0 && action}>
-          {t("about.understand")}{" "}
-          {timer > 0 ? <span>{`( ${timer} )`}</span> : null}
+        <div data-allow={true} onClick={action}>
+          {t("about.understand")}
         </div>
       </div>
     </div>
