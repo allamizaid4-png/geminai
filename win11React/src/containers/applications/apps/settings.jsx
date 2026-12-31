@@ -126,6 +126,10 @@ export const Settings = () => {
     if (next && next.trim()) {
       const trimmed = next.trim();
       setCustomUserName(trimmed);
+      dispatch({
+        type: "STNGSETV",
+        payload: { path: "person.name", value: trimmed },
+      });
       try {
         localStorage.setItem("win11_user_name", trimmed);
       } catch {}
