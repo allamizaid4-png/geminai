@@ -3,10 +3,24 @@ import store from "../reducers";
 import { dfApps } from "../utils";
 import { gene_name } from "../utils/apps";
 
+const removeFromDesktopStorage = (appName) => {
+  try {
+    const raw = localStorage.getItem("desktop");
+    const desk = raw ? JSON.parse(raw) : [...(dfApps.desktop || [])];
+    if (Array.isArray(desk)) {
+      const updated = desk.filter((name) => name !== appName);
+      localStorage.setItem("desktop", JSON.stringify(updated));
+    }
+  } catch (err) {
+    console.warn("Failed updating desktop storage:", err);
+  }
+};
+
 export const dispatchAction = (event) => {
+  const target = event.currentTarget || event.target;
   const action = {
-    type: event.target.dataset.action,
-    payload: event.target.dataset.payload,
+    type: target?.dataset?.action,
+    payload: target?.dataset?.payload,
   };
 
   if (action.type) {
@@ -56,6 +70,7 @@ export const changeSort = (sort, menu) => {
   tmpMenu.menus.desk[1].opts[0].dot = false;
   tmpMenu.menus.desk[1].opts[1].dot = false;
   tmpMenu.menus.desk[1].opts[2].dot = false;
+
   if (sort == "name") {
     tmpMenu.menus.desk[1].opts[0].dot = true;
   } else if (sort == "size") {
@@ -71,6 +86,7 @@ export const changeSort = (sort, menu) => {
 
 export const changeTaskAlign = (align, menu) => {
   var tmpMenu = { ...menu };
+
   if (tmpMenu.menus.task[0].opts[align == "left" ? 0 : 1].dot) return;
 
   tmpMenu.menus.task[0].opts[0].dot = false;
@@ -86,10 +102,21 @@ export const changeTaskAlign = (align, menu) => {
   store.dispatch({ type: "MENUCHNG", payload: tmpMenu });
 };
 
+const findAppFromMenu = (apps, data) => {
+  const key = Object.keys(apps).find(
+    (x) =>
+      apps[x]?.action === data.type ||
+      (data.payload != null &&
+        data.payload !== "" &&
+        apps[x]?.payload === data.payload)
+  );
+  return key ? apps[key] : null;
+};
+
 export const performApp = (act, menu) => {
   var data = {
-    type: menu.dataset.action,
-    payload: menu.dataset.payload,
+    type: menu?.dataset?.action,
+    payload: menu?.dataset?.payload,
   };
 
   if (act == "open") {
@@ -97,14 +124,10 @@ export const performApp = (act, menu) => {
   } else if (act == "delshort") {
     if (data.type) {
       var apps = store.getState().apps;
-      var app = Object.keys(apps).filter(
-        (x) =>
-          apps[x].action == data.type ||
-          (apps[x].payload == data.payload && apps[x].payload != null),
-      );
+      var app = findAppFromMenu(apps, data);
 
-      app = apps[app];
       if (app) {
+        removeFromDesktopStorage(app.name);
         store.dispatch({ type: "DESKREM", payload: app.name });
       }
     }
@@ -113,29 +136,33 @@ export const performApp = (act, menu) => {
 
 export const delApp = (act, menu) => {
   var data = {
-    type: menu.dataset.action,
-    payload: menu.dataset.payload,
+    type: menu?.dataset?.action,
+    payload: menu?.dataset?.payload,
   };
 
   if (act == "delete") {
     if (data.type) {
       var apps = store.getState().apps;
-      var app = Object.keys(apps).filter((x) => apps[x].action == data.type);
+      var app = findAppFromMenu(apps, data);
+
       if (app) {
-        app = apps[app];
-        if (app.pwa == true || app.pwa == False /*what is that for ?*/) {
-          store.dispatch({ type: app.action, payload: "close" });
+        store.dispatch({ type: app.action, payload: "close" });
+
+        if (app.pwa === true) {
           store.dispatch({ type: "DELAPP", payload: app.icon });
 
-          var installed = localStorage.getItem("installed");
-          if (!installed) installed = "[]";
-
-          installed = JSON.parse(installed);
-          installed = installed.filter((x) => x.icon != app.icon);
-          localStorage.setItem("installed", JSON.stringify(installed));
-
-          store.dispatch({ type: "DESKREM", payload: app.name });
+          try {
+            var installed = localStorage.getItem("installed");
+            installed = installed ? JSON.parse(installed) : [];
+            installed = installed.filter((x) => x.icon !== app.icon);
+            localStorage.setItem("installed", JSON.stringify(installed));
+          } catch (err) {
+            console.warn("Failed updating installed apps:", err);
+          }
         }
+
+        removeFromDesktopStorage(app.name);
+        store.dispatch({ type: "DESKREM", payload: app.name });
       }
     }
   }
@@ -147,15 +174,27 @@ export const installApp = (data) => {
   var installed = localStorage.getItem("installed");
   if (!installed) installed = "[]";
 
-  installed = JSON.parse(installed);
+  try {
+    installed = JSON.parse(installed);
+  } catch {
+    installed = [];
+  }
   installed.push(app);
   localStorage.setItem("installed", JSON.stringify(installed));
 
   var desk = localStorage.getItem("desktop");
-  if (!desk) desk = dfApps.desktop;
-  else desk = JSON.parse(desk);
+  if (!desk) desk = [...dfApps.desktop];
+  else {
+    try {
+      desk = JSON.parse(desk);
+    } catch {
+      desk = [...dfApps.desktop];
+    }
+  }
 
-  desk.push(app.name);
+  if (!desk.includes(app.name)) {
+    desk.push(app.name);
+  }
   localStorage.setItem("desktop", JSON.stringify(desk));
 
   app.action = gene_name();
@@ -169,6 +208,7 @@ export const getTreeValue = (obj, path) => {
 
   var tdir = { ...obj };
   path = path.split(".");
+
   for (var i = 0; i < path.length; i++) {
     tdir = tdir[path[i]];
   }
@@ -177,8 +217,9 @@ export const getTreeValue = (obj, path) => {
 };
 
 export const changeTheme = () => {
-  var thm = store.getState().setting.person.theme,
-    thm = thm == "light" ? "dark" : "light";
+  var thm = store.getState().setting.person.theme;
+  thm = thm == "light" ? "dark" : "light";
+
   var icon = thm == "light" ? "sun" : "moon";
 
   document.body.dataset.theme = thm;
@@ -189,42 +230,50 @@ export const changeTheme = () => {
 
 const loadWidget = async () => {
   var tmpWdgt = {
-      ...store.getState().widpane,
-    },
-    date = new Date();
+    ...store.getState().widpane,
+  };
 
-  // console.log('fetching ON THIS DAY');
+  var date = new Date();
+  var month = date.getMonth() + 1;
+  var day = date.getDate();
+
   var wikiurl = "https://en.wikipedia.org/api/rest_v1/feed/onthisday/events";
+
   await axios
-    .get(`${wikiurl}/${date.getMonth()}/${date.getDay()}`)
+    .get(`${wikiurl}/${month}/${day}`)
     .then((res) => res.data)
     .then((data) => {
-      var event = data.events[Math.floor(Math.random() * data.events.length)];
-      date.setYear(event.year);
+      if (data?.events?.length) {
+        var event = data.events[Math.floor(Math.random() * data.events.length)];
+        date.setFullYear(event.year);
 
-      tmpWdgt.data.date = date.toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
+        tmpWdgt.data.date = date.toLocaleDateString("en-US", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        });
 
-      tmpWdgt.data.event = event;
+        tmpWdgt.data.event = event;
+      }
     })
-    .catch((error) => {});
+    .catch(() => {});
 
-  // console.log('fetching NEWS');
   await axios
     .get("https://github.win11react.com/api-cache/news.json")
     .then((res) => res.data)
     .then((data) => {
       var newsList = [];
-      data["articles"].forEach((e) => {
-        e.title = e["title"].split(`-`).slice(0, -1).join(`-`).trim();
-        newsList.push(e);
-      });
+
+      if (data?.articles) {
+        data["articles"].forEach((e) => {
+          e.title = e["title"].split(`-`).slice(0, -1).join(`-`).trim();
+          newsList.push(e);
+        });
+      }
+
       tmpWdgt.data.news = newsList;
     })
-    .catch((error) => {});
+    .catch(() => {});
 
   store.dispatch({
     type: "WIDGREST",
@@ -234,10 +283,15 @@ const loadWidget = async () => {
 
 export const loadSettings = () => {
   var sett = localStorage.getItem("setting") || "{}";
-  sett = JSON.parse(sett);
+  try {
+    sett = JSON.parse(sett);
+  } catch {
+    sett = {};
+  }
 
   if (sett.person == null) {
     sett = JSON.parse(JSON.stringify(store.getState().setting));
+
     if (
       window.matchMedia &&
       window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -249,15 +303,15 @@ export const loadSettings = () => {
   if (sett.person.theme != "light") changeTheme();
 
   store.dispatch({ type: "SETTLOAD", payload: sett });
+
   if (import.meta.env.MODE != "development") {
     loadWidget();
   }
 };
 
-// mostly file explorer
 export const handleFileOpen = (id) => {
-  // handle double click open
   const item = store.getState().files.data.getId(id);
+
   if (item != null) {
     if (item.type == "folder") {
       store.dispatch({ type: "FILEDIR", payload: item.id });
