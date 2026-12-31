@@ -12,12 +12,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract zip into win11React folder
+      - name: Download or find zip and extract into win11React
         run: |
           rm -rf win11React win11React-master
-          unzip -o win11React_fixed.zip
+          if [ -f "win11React_fixed.zip" ]; then
+            echo "Using uploaded win11React_fixed.zip"
+            unzip -o win11React_fixed.zip
+            rm -f win11React_fixed.zip
+          else
+            echo "Downloading win11React from GitHub..."
+            curl -L -o win11.zip https://github.com/blueedgetechno/win11React/archive/refs/heads/master.zip
+            unzip -o win11.zip
+            rm -f win11.zip
+          fi
           mv win11React-master win11React
-          rm -f win11React_fixed.zip
+          python3 -c 'import json; p="win11React/package.json"; d=json.load(open(p)); d.get("dependencies",{}).pop("-",None); json.dump(d,open(p,"w"),indent=2)'
 
       - name: Commit extracted files
         run: |
