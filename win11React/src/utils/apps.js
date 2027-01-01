@@ -63,6 +63,7 @@ const apps = [
     name: "Recycle Bin",
     icon: "bin0",
     type: "app",
+    action: "OPENBIN",
   },
   {
     name: "Blue",
