@@ -64,37 +64,33 @@ public class BootSplashView extends View {
         float minDim = Math.min(w, h);
         float density = getResources().getDisplayMetrics().density;
 
-        // 1) شعار ويندوز 11 الأزرق (4 مربعات متساوية)
-        float logoSize = Math.max(96f * density, Math.min(156f * density, minDim * 0.19f));
-        float gap = Math.max(2f * density, logoSize * 0.048f);
+        // 1) شعار ويندوز 11 الأزرق (أصغر ومرفوع للأعلى)
+        float logoSize = Math.max(70f * density, Math.min(112f * density, minDim * 0.135f));
+        float gap = Math.max(2f * density, logoSize * 0.052f);
         float pane = (logoSize - gap) / 2f;
         float logoLeft = cx - logoSize / 2f;
-        float logoTop = h * 0.42f - logoSize / 2f;
+        float logoTop = h * 0.34f - logoSize / 2f;
 
-        // المربع العلوي الأيسر
         canvas.drawRect(logoLeft, logoTop, logoLeft + pane, logoTop + pane, logoPaint);
-        // المربع العلوي الأيمن
         canvas.drawRect(logoLeft + pane + gap, logoTop, logoLeft + logoSize, logoTop + pane, logoPaint);
-        // المربع السفلي الأيسر
         canvas.drawRect(logoLeft, logoTop + pane + gap, logoLeft + pane, logoTop + logoSize, logoPaint);
-        // المربع السفلي الأيمن
         canvas.drawRect(logoLeft + pane + gap, logoTop + pane + gap, logoLeft + logoSize, logoTop + logoSize, logoPaint);
 
-        // 2) النقاط الخمسة البيضة الدوارة تحت الشعار
-        float spinnerCy = h * 0.65f;
-        float ringRadius = Math.max(14f * density, Math.min(20f * density, minDim * 0.025f));
-        float dotRadius = Math.max(2.1f * density, ringRadius * 0.135f);
+        // 2) النقاط الخمسة البيضة تفتر مع عقارب الساعة نفس ويندوز 11
+        float spinnerCy = h * 0.68f;
+        float ringRadius = Math.max(13f * density, Math.min(19f * density, minDim * 0.024f));
+        float dotRadius = Math.max(2.0f * density, ringRadius * 0.135f);
 
         for (int i = 0; i < DOT_COUNT; i++) {
             float offset = i * 0.055f;
             float t = (progress - offset + 1f) % 1f;
 
-            // حركة بطيئة وسلسة نفس ويندوز 11 (تسرع بالأسفل وتبطئ بالأعلى)
             float angleDeg = computeWindowsAngle(t);
             double rad = Math.toRadians(angleDeg);
 
+            // مع عقارب الساعة: 0° أعلى (12) -> 90° يمين (3) -> 180° أسفل (6) -> 270° يسار (9)
             float dx = cx + (float) Math.sin(rad) * ringRadius;
-            float dy = spinnerCy + (float) Math.cos(rad) * ringRadius;
+            float dy = spinnerCy - (float) Math.cos(rad) * ringRadius;
 
             float alpha = 1f;
             if (t < 0.08f) {
@@ -115,9 +111,7 @@ public class BootSplashView extends View {
     private float computeWindowsAngle(float t) {
         if (t <= 0.80f) {
             float u = t / 0.80f;
-            // تسريع خفيف -> ثبات -> تباطؤ بالزاوية العلوية (720 درجة دورتين)
-            float eased = easeInOutWindows(u);
-            return eased * 720f;
+            return easeInOutWindows(u) * 720f;
         }
         return 720f;
     }
