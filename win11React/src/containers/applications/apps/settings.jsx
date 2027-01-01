@@ -321,7 +321,7 @@ export const Settings = () => {
                 style={{ cursor: "pointer" }}
               >
                 <img
-                  src="img/settings/defAccount.webp"
+                  src={userAvatar}
                   alt=""
                   height={60}
                   width={60}
@@ -548,11 +548,22 @@ export const Settings = () => {
                                 style={{ cursor: "pointer" }}
                                 title="Click to rename account"
                               >
-                                <img
-                                  src="img/settings/defAccount.webp"
-                                  alt=""
-                                  width={90}
-                                />
+                                <label
+                                  style={{ cursor: "pointer", display: "inline-block" }}
+                                  title="Change account picture"
+                                >
+                                  <img
+                                    src={userAvatar}
+                                    alt=""
+                                    width={90}
+                                  />
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleAvatarChange}
+                                    style={{ display: "none" }}
+                                  />
+                                </label>
                                 <div>
                                   <p>{userName.toUpperCase()}</p>
                                   <p>Local Account</p>
