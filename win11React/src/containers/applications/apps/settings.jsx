@@ -48,6 +48,34 @@ export const Settings = () => {
       return "";
     }
   });
+  const [userAvatar, setUserAvatar] = useState(() => {
+    try {
+      return (
+        localStorage.getItem("win11_user_avatar") ||
+        "img/settings/defAccount.webp"
+      );
+    } catch {
+      return "img/settings/defAccount.webp";
+    }
+  });
+
+  const handleAvatarChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      if (dataUrl) {
+        setUserAvatar(dataUrl);
+        try {
+          localStorage.setItem("win11_user_avatar", dataUrl);
+        } catch {}
+        showToast("Account picture updated");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const [toast, setToast] = useState("");
 
   const userName = customUserName || reduxUserName;
