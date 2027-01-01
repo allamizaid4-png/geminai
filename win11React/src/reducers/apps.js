@@ -58,6 +58,17 @@ const appReducer = (state = defState, action) => {
     }
 
     return tmpState;
+  } else if (action.type == "OPENBIN") {
+    const ok = window.confirm(
+      "Recycle Bin: Restore all deleted desktop icons?"
+    );
+    if (ok) {
+      try {
+        localStorage.removeItem("desktop");
+        window.location.reload();
+      } catch {}
+    }
+    return tmpState;
   } else if (action.type == "EXTERNAL") {
     window.open(action.payload, "_blank");
   } else if (action.type == "OPENTERM") {
